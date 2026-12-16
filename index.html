@@ -1,0 +1,2321 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HadirAman — Aplikasi Kehadiran &amp; Pantauan Sekolah</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    @keyframes scanLine {
+      0% { transform: translateY(0%); opacity: 0.35; }
+      50% { transform: translateY(180px); opacity: 1; }
+      100% { transform: translateY(0%); opacity: 0.35; }
+    }
+    .animate-scan {
+      animation: scanLine 2.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-[#F8FAFC] text-[#0F172A] antialiased min-h-screen flex flex-col">
+
+  <!-- Toast Notifikasi -->
+  <div id="global-toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 hidden max-w-sm w-[92%] rounded-2xl px-4 py-3 shadow-xl border text-xs font-bold text-center transition"></div>
+
+  <!-- ======================================================================= -->
+  <!-- 1. LAYAR AWAL: LOGIN, LUPA PASSWORD & DAFTAR AKUN                      -->
+  <!-- ======================================================================= -->
+  <section id="screen-auth" class="flex-1 flex flex-col max-w-md w-full mx-auto bg-white shadow-sm border-x border-slate-100">
+    <div class="bg-[#1D4ED8] text-white rounded-b-[40px] px-7 pt-9 pb-10 space-y-5 shadow-sm">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-white text-[#1D4ED8] flex items-center justify-center shadow-xs shrink-0">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+            </svg>
+          </div>
+          <span class="text-xl font-extrabold tracking-tight">HadirAman</span>
+        </div>
+        <span id="auth-clock-pill" class="px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-mono font-bold">--:--:--</span>
+      </div>
+
+      <div class="space-y-3">
+        <h1 class="text-[28px] leading-[1.18] font-extrabold tracking-tight">
+          Kabar anak sudah sampai sekolah, langsung di ponsel Anda.
+        </h1>
+        <p class="text-xs leading-relaxed text-blue-100">
+          Absen selfie, lokasi sekolah, dan rekap bulanan dalam satu aplikasi.
+        </p>
+      </div>
+    </div>
+
+    <div class="flex-1 flex flex-col justify-between px-6 pt-6 pb-8 space-y-6">
+      <!-- Panel Masuk -->
+      <div id="auth-login-box" class="space-y-5">
+        <form onsubmit="handleAuthLogin(event)" class="space-y-4">
+          <div>
+            <label for="login-id" class="block text-xs font-extrabold text-[#0F172A] mb-1.5">ID</label>
+            <input
+              type="text"
+              id="login-id"
+              required
+              placeholder="Masukkan ID akun"
+              class="w-full px-4 py-3.5 rounded-2xl border border-slate-200 bg-white text-sm font-semibold uppercase text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+            />
+          </div>
+
+          <div>
+            <label for="login-password" class="block text-xs font-extrabold text-[#0F172A] mb-1.5">Password</label>
+            <div class="relative">
+              <input
+                type="password"
+                id="login-password"
+                required
+                placeholder="••••••"
+                class="w-full px-4 py-3.5 pr-11 rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+              />
+              <button
+                type="button"
+                onclick="togglePasswordVisibility('login-password')"
+                aria-label="Tampilkan atau sembunyikan password"
+                class="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full py-3.5 rounded-2xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-extrabold transition cursor-pointer"
+          >
+            Masuk
+          </button>
+        </form>
+
+        <div class="text-center">
+          <button
+            type="button"
+            onclick="openForgotPasswordModal()"
+            class="text-xs font-extrabold text-[#1D4ED8] underline underline-offset-4 cursor-pointer"
+          >
+            Lupa password?
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onclick="toggleAuthRegisterPanel(true)"
+          class="w-full py-3.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-sm font-extrabold transition cursor-pointer"
+        >
+          Daftar akun orang tua
+        </button>
+
+        <p id="device-status-label" class="text-[11px] font-mono text-slate-400 text-center">
+          Perangkat: mendeteksi...
+        </p>
+      </div>
+
+      <!-- Panel Daftar Akun -->
+      <div id="auth-register-box" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-extrabold text-[#0F172A]">Buat Akun Baru</h2>
+          <button type="button" onclick="toggleAuthRegisterPanel(false)" class="text-xs font-extrabold text-[#1D4ED8] cursor-pointer">
+            Kembali ke Masuk
+          </button>
+        </div>
+
+        <form onsubmit="handleAuthRegister(event)" class="space-y-3">
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="reg-type-parent" onclick="setRegisterRole('parent')" class="py-2.5 px-3 rounded-xl border text-xs font-extrabold cursor-pointer bg-[#1D4ED8] text-white border-[#1D4ED8]">
+              Akun Orang Tua
+            </button>
+            <button type="button" id="reg-type-child" onclick="setRegisterRole('child')" class="py-2.5 px-3 rounded-xl border text-xs font-extrabold cursor-pointer bg-slate-50 text-slate-700 border-slate-200">
+              Akun Anak
+            </button>
+          </div>
+
+          <div id="reg-child-extra" class="hidden space-y-2.5 rounded-2xl p-3.5 bg-blue-50/70 border border-blue-200">
+            <div>
+              <label for="reg-parent-ref" class="block text-xs font-bold text-slate-700 mb-1">ID Akun Orang Tua Induk</label>
+              <input type="text" id="reg-parent-ref" placeholder="ID Orang Tua" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono font-extrabold uppercase text-slate-900" />
+            </div>
+            <div>
+              <label for="reg-invite" class="block text-xs font-bold text-slate-700 mb-1">Kode Undangan dari Orang Tua</label>
+              <input type="text" id="reg-invite" placeholder="Kode undangan" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono font-extrabold uppercase text-slate-900" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="reg-child-nama" class="block text-xs font-bold text-slate-700 mb-1">Nama Anak</label>
+                <input type="text" id="reg-child-nama" placeholder="Nama lengkap" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900" />
+              </div>
+              <div>
+                <label for="reg-child-kelas" class="block text-xs font-bold text-slate-700 mb-1">Kelas</label>
+                <input type="text" id="reg-child-kelas" placeholder="Kelas" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900" />
+              </div>
+            </div>
+            <div>
+              <label for="reg-child-sekolah" class="block text-xs font-bold text-slate-700 mb-1">Nama Sekolah</label>
+              <input type="text" id="reg-child-sekolah" placeholder="Nama sekolah" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900" />
+            </div>
+            <div>
+              <label for="reg-child-photo" class="block text-xs font-bold text-slate-700 mb-1">Foto Profil Anak</label>
+              <div class="flex items-center gap-3">
+                <img id="reg-photo-preview" src="" alt="Preview Foto Profil" class="w-12 h-12 rounded-2xl object-cover border border-blue-300 bg-white shrink-0 hidden" />
+                <input type="file" id="reg-child-photo" accept="image/*" onchange="handleRegChildPhotoChange(event)" class="w-full text-[11px] text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-extrabold file:bg-[#1D4ED8] file:text-white cursor-pointer" />
+              </div>
+            </div>
+          </div>
+
+          <div id="reg-parent-extra" class="space-y-2.5">
+            <div>
+              <label for="reg-pin" class="block text-xs font-bold text-slate-700 mb-1">PIN Pemulihan (6 angka)</label>
+              <input type="password" inputmode="numeric" maxlength="6" id="reg-pin" placeholder="6 angka PIN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900" />
+            </div>
+            <label class="flex gap-2 text-[11px] text-slate-600">
+              <input type="checkbox" id="reg-consent" class="mt-0.5" /> Saya setuju foto selfie dan lokasi anak dipakai untuk absensi.
+            </label>
+          </div>
+
+          <div>
+            <label for="reg-id" class="block text-xs font-bold text-slate-700 mb-1">ID</label>
+            <input type="text" id="reg-id" required placeholder="Buat ID baru" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold uppercase text-slate-900" />
+          </div>
+
+          <div>
+            <label for="reg-password" class="block text-xs font-bold text-slate-700 mb-1">Password</label>
+            <div class="relative">
+              <input type="password" id="reg-password" required minlength="6" placeholder="Minimal 6 karakter" class="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900" />
+              <button type="button" onclick="togglePasswordVisibility('reg-password')" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-extrabold cursor-pointer">
+            Daftar Sekarang
+          </button>
+        </form>
+      </div>
+
+      <p class="text-[11px] text-slate-400 text-center pt-4">
+        Foto dan lokasi anak hanya dipakai untuk absensi.
+      </p>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL LUPA SANDI                                                        -->
+  <!-- ======================================================================= -->
+  <div id="forgot-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-[10px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">Pemulihan Akun</p>
+          <h3 class="text-base font-extrabold text-[#0F172A]">Lupa Password</h3>
+        </div>
+        <button type="button" onclick="closeForgotPasswordModal()" class="text-xs font-bold text-slate-400 hover:text-slate-700 cursor-pointer">
+          Tutup
+        </button>
+      </div>
+
+      <form onsubmit="handleForgotPasswordSubmit(event)" class="space-y-3 text-xs">
+        <div>
+          <label for="forgot-id" class="block font-bold text-slate-700 mb-1">ID Akun</label>
+          <input type="text" id="forgot-id" required placeholder="ID akun" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold uppercase text-slate-900" />
+        </div>
+        <div>
+          <label for="forgot-pin" class="block font-bold text-slate-700 mb-1">PIN Pemulihan Orang Tua</label>
+          <input type="password" inputmode="numeric" maxlength="6" id="forgot-pin" required placeholder="6 angka PIN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold text-slate-900" />
+        </div>
+        <div>
+          <label for="forgot-new-pass" class="block font-bold text-slate-700 mb-1">Password Baru</label>
+          <input type="password" id="forgot-new-pass" required minlength="6" placeholder="Minimal 6 karakter" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold text-slate-900" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-2xl bg-[#0F172A] text-white font-extrabold cursor-pointer">
+          Simpan Password Baru
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- 2. DASHBOARD AKUN ORANG TUA                                             -->
+  <!-- ======================================================================= -->
+  <section id="screen-ortu" class="hidden flex-1 flex flex-col max-w-md w-full mx-auto bg-white shadow-sm border-x border-slate-100 pb-24">
+    <div class="p-5 space-y-4">
+      <div id="ortu-h2-banner" class="hidden rounded-2xl p-3.5 bg-[#FEF3C7] border border-amber-300 flex items-center justify-between gap-2.5">
+        <div class="text-xs">
+          <p class="font-extrabold text-amber-950">Masa aktif sisa <span id="ortu-h2-days">0</span> hari lagi</p>
+          <p class="text-amber-800">Segera lakukan perpanjangan langganan.</p>
+        </div>
+        <button type="button" onclick="switchOrtuTab('aktivasi')" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-[11px] font-extrabold cursor-pointer shrink-0">
+          Perpanjang
+        </button>
+      </div>
+
+      <div id="ortu-expired-banner" class="hidden rounded-2xl p-3.5 bg-rose-50 border border-rose-300 flex items-center justify-between gap-2.5">
+        <div class="text-xs">
+          <p class="font-extrabold text-rose-950">Masa Aktif Habis</p>
+          <p class="text-rose-800">Akun anak terkunci sementara.</p>
+        </div>
+        <button type="button" onclick="switchOrtuTab('aktivasi')" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-extrabold cursor-pointer shrink-0">
+          Aktivasi
+        </button>
+      </div>
+
+      <!-- TAB 1: PANTAU -->
+      <div id="ortu-panel-pantau" class="space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-[26px] leading-tight font-extrabold tracking-tight text-[#0F172A]">Pantauan hari ini</h2>
+            <p id="ortu-today-date-label" class="text-xs font-medium text-slate-500 mt-0.5">-</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              id="btn-ortu-bell"
+              onclick="toggleOrtuNotifDrawer()"
+              aria-label="Notifikasi"
+              class="relative w-11 h-11 rounded-full border border-slate-200 bg-white flex items-center justify-center text-[#0F172A] hover:bg-slate-50 transition cursor-pointer"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+              </svg>
+              <span id="badge-ortu-bell" class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-extrabold flex items-center justify-center">0</span>
+            </button>
+            <button
+              type="button"
+              onclick="logoutAccount()"
+              title="Keluar Akun"
+              class="w-11 h-11 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-500 hover:text-rose-600 cursor-pointer"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="ortu-inbox-box" class="hidden rounded-3xl p-4 bg-slate-50 border border-slate-200 space-y-2.5 shadow-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-[#0F172A]">Pemberitahuan (<span id="ortu-inbox-count">0</span>)</span>
+            <button type="button" onclick="toggleOrtuNotifDrawer()" class="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer">
+              Tutup
+            </button>
+          </div>
+          <div id="ortu-inbox-list" class="space-y-2"></div>
+        </div>
+
+        <div id="ortu-child-pills" class="flex flex-wrap items-center gap-2"></div>
+
+        <div class="rounded-[28px] border border-slate-200 bg-white p-5 space-y-4 shadow-2xs">
+          <div class="flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-3 min-w-0">
+              <img id="cycle-child-avatar" src="" alt="Foto Profil Anak" class="w-12 h-12 rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0" />
+              <div class="min-w-0">
+                <h3 id="cycle-child-name" class="text-base font-extrabold text-[#0F172A] truncate">-</h3>
+                <p id="cycle-child-meta" class="text-xs text-slate-500 truncate">-</p>
+              </div>
+            </div>
+            <span id="cycle-overall-badge" class="px-3 py-1 rounded-full text-xs font-extrabold bg-slate-100 text-slate-600 shrink-0">
+              Menunggu
+            </span>
+          </div>
+
+          <div id="cycle-absence-card" class="hidden rounded-2xl p-3.5 bg-[#E0E7FF] text-[#1E3A8A] flex items-center justify-between gap-2">
+            <div class="text-xs">
+              <p class="font-extrabold" id="cycle-absence-title">-</p>
+              <p class="text-[11px]" id="cycle-absence-note">-</p>
+            </div>
+            <span id="cycle-absence-time" class="text-xs font-extrabold">--:--</span>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <div class="space-y-1">
+              <p id="cycle-hero-label" class="text-xs font-semibold text-slate-500">Check-in masuk</p>
+              <p id="cycle-hero-time" class="text-[36px] leading-none font-extrabold tracking-tight text-[#0F172A]">--:--</p>
+              <p id="cycle-hero-sub" class="text-xs text-slate-500 pt-0.5">Menunggu data</p>
+            </div>
+
+            <div id="cycle-hero-photo-box" class="w-28 h-28 rounded-2xl bg-[#E2E8F0]/70 border border-slate-200 overflow-hidden flex items-center justify-center text-center p-2 shrink-0">
+              <span class="text-xs font-semibold text-slate-500">Foto selfie</span>
+            </div>
+          </div>
+
+          <div class="border-t border-slate-100 pt-3.5 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span id="dot-masuk" class="w-3 h-3 rounded-full bg-slate-300"></span>
+                <span class="font-bold text-[#0F172A]">Masuk</span>
+              </div>
+              <span id="line-masuk-val" class="font-semibold text-slate-500">--:--</span>
+            </div>
+
+            <div id="row-ekskul-summary" class="hidden flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="w-3 h-3 rounded-full bg-[#1D4ED8]"></span>
+                <span id="line-ekskul-title" class="font-bold text-[#0F172A]">Ekskul / Les</span>
+              </div>
+              <span id="line-ekskul-val" class="font-semibold text-[#1D4ED8]">--:--</span>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span id="dot-pulang" class="w-3 h-3 rounded-full border-2 border-slate-300 bg-white"></span>
+                <span class="font-bold text-[#0F172A]">Pulang</span>
+              </div>
+              <span id="line-pulang-val" class="font-semibold text-slate-500">--:--</span>
+            </div>
+          </div>
+
+          <div id="cycle-extra-photos" class="hidden border-t border-slate-100 pt-3 space-y-2"></div>
+        </div>
+
+        <div id="ortu-late-warning-cards" class="space-y-2.5"></div>
+
+        <div class="rounded-[24px] border border-slate-200 bg-white p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-extrabold text-[#0F172A]">Konfirmasi Tidak Masuk (<span id="abs-target-child-label">-</span>)</p>
+            <button type="button" id="ortu-btn-cancel-abs" onclick="cancelParentAbsenceOverride()" class="hidden text-[11px] font-extrabold text-rose-600 cursor-pointer">
+              Batalkan
+            </button>
+          </div>
+          <form onsubmit="saveParentAbsenceOverride(event)" class="space-y-2.5 text-xs">
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-cat="Sakit" onclick="chooseAbsenceCat('Sakit')" class="ortu-cat-btn py-2 rounded-xl border font-extrabold cursor-pointer bg-[#1D4ED8] text-white border-[#1D4ED8]">
+                Sakit
+              </button>
+              <button type="button" data-cat="Izin" onclick="chooseAbsenceCat('Izin')" class="ortu-cat-btn py-2 rounded-xl border font-extrabold cursor-pointer bg-slate-50 text-slate-700 border-slate-200">
+                Izin
+              </button>
+              <button type="button" data-cat="Diliburkan" onclick="chooseAbsenceCat('Diliburkan')" class="ortu-cat-btn py-2 rounded-xl border font-extrabold cursor-pointer bg-slate-50 text-slate-700 border-slate-200">
+                Diliburkan
+              </button>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="ortu-absence-note" placeholder="Keterangan singkat..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs" />
+              <button type="submit" class="px-4 py-2 rounded-xl bg-[#0F172A] text-white font-extrabold cursor-pointer shrink-0">
+                Simpan
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- TAB 2: ANAK -->
+      <div id="ortu-panel-data" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-2xl font-extrabold text-[#0F172A]">Data Anak</h2>
+            <p class="text-xs text-slate-500">Atur profil, jam masuk/pulang, dan akun login anak.</p>
+          </div>
+          <button type="button" onclick="openAddNewChildForm()" class="px-3 py-2 rounded-xl bg-[#1D4ED8] text-white text-xs font-extrabold cursor-pointer">
+            + Tambah Anak
+          </button>
+        </div>
+
+        <div id="ortu-child-pills-data" class="flex flex-wrap gap-2"></div>
+
+        <div class="rounded-[28px] border border-slate-200 bg-white p-5 space-y-3.5">
+          <h3 id="form-child-heading" class="text-sm font-extrabold text-[#0F172A]">Edit Data Anak</h3>
+
+          <form onsubmit="saveChildProfileAndCredentials(event)" class="space-y-3 text-xs">
+            <div class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+              <img id="inp-child-photo-preview" src="" alt="Foto Profil" class="w-14 h-14 rounded-full object-cover border border-slate-300 bg-white shrink-0" />
+              <div class="flex-1">
+                <label for="inp-child-photo" class="block font-extrabold text-slate-800 mb-1">Foto Profil Anak</label>
+                <input type="file" id="inp-child-photo" accept="image/*" onchange="handleParentChildPhotoUpload(event)" class="w-full text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-extrabold file:bg-[#1D4ED8] file:text-white cursor-pointer" />
+              </div>
+            </div>
+
+            <div>
+              <label for="inp-child-nama" class="block font-bold text-slate-700 mb-1">Nama Anak</label>
+              <input type="text" id="inp-child-nama" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-semibold" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="inp-child-kelas" class="block font-bold text-slate-700 mb-1">Kelas</label>
+                <input type="text" id="inp-child-kelas" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-semibold" />
+              </div>
+              <div>
+                <label for="inp-child-sekolah" class="block font-bold text-slate-700 mb-1">Sekolah</label>
+                <input type="text" id="inp-child-sekolah" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-semibold" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="inp-child-masuk" class="block font-bold text-slate-700 mb-1">Jam Masuk</label>
+                <input type="time" id="inp-child-masuk" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-extrabold" />
+              </div>
+              <div>
+                <label for="inp-child-pulang" class="block font-bold text-slate-700 mb-1">Jam Pulang</label>
+                <input type="time" id="inp-child-pulang" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-extrabold" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+              <div>
+                <label for="inp-child-login-id" class="block font-bold text-slate-700 mb-1">ID Login Anak</label>
+                <input type="text" id="inp-child-login-id" required class="w-full px-3.5 py-2.5 rounded-xl border border-blue-200 bg-blue-50/40 font-mono font-extrabold uppercase" />
+              </div>
+              <div>
+                <label for="inp-child-login-pass" class="block font-bold text-slate-700 mb-1">Password Anak</label>
+                <input type="password" id="inp-child-login-pass" minlength="6" placeholder="Kosongkan jika tetap" class="w-full px-3.5 py-2.5 rounded-xl border border-blue-200 bg-blue-50/40 font-mono font-extrabold" />
+              </div>
+            </div>
+
+            <div class="rounded-2xl p-3 bg-slate-50 border border-slate-200 space-y-2">
+              <p class="text-[11px] text-slate-600">Lokasi sekolah: <span id="inp-school-loc" class="font-mono font-bold">belum diatur</span></p>
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" onclick="setSchoolLocation()" class="px-3 py-1.5 rounded-xl bg-[#0F172A] text-white text-[11px] font-bold cursor-pointer">Pakai Lokasi Saya</button>
+                <label class="flex items-center gap-1.5 text-[11px] text-slate-600">Radius <input type="number" id="inp-school-rad" min="30" value="100" class="w-16 px-2 py-1 rounded-lg border border-slate-300" /> m</label>
+              </div>
+            </div>
+
+            <div class="rounded-2xl p-3 bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-2">
+              <p class="text-[11px] text-slate-700">Device terikat: <span id="bound-device-label" class="font-mono font-extrabold">-</span></p>
+              <button type="button" onclick="resetChildDeviceBind()" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-[11px] font-extrabold cursor-pointer shrink-0">Reset Device</button>
+            </div>
+
+            <div class="rounded-2xl p-3 bg-blue-50/60 border border-blue-200 flex items-center justify-between gap-2">
+              <p class="text-[11px] text-slate-600">Undangan: <span id="invite-code-out" class="font-mono font-extrabold text-[#1D4ED8]">-</span></p>
+              <button type="button" onclick="createInvite()" class="px-3 py-1.5 rounded-xl bg-[#1D4ED8] text-white text-[11px] font-bold cursor-pointer shrink-0">Buat Kode</button>
+            </div>
+
+            <label id="consent-wrap" class="flex gap-2 text-[11px] text-slate-600">
+              <input type="checkbox" id="inp-child-consent" class="mt-0.5" /> Anak saya akan difoto selfie dan lokasinya dicek saat absen.
+            </label>
+
+            <button type="submit" class="w-full py-3.5 rounded-2xl bg-[#0F172A] text-white font-extrabold text-xs cursor-pointer">
+              Simpan Data Anak
+            </button>
+
+            <button type="button" id="btn-del-child" onclick="deleteChildData()" class="w-full py-2.5 rounded-xl border border-rose-200 text-rose-600 text-xs font-extrabold cursor-pointer">
+              Hapus Data Anak Ini
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- TAB 3: REKAP BULANAN -->
+      <div id="ortu-panel-ranking" class="hidden space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-[26px] leading-tight font-extrabold tracking-tight text-[#0F172A]">Rekap bulanan</h2>
+            <p id="rekap-child-subtitle" class="text-xs font-medium text-slate-500 mt-0.5">-</p>
+          </div>
+          <span id="rekap-month-pill" class="px-3.5 py-2 rounded-full border border-slate-200 bg-white text-xs font-extrabold text-[#0F172A]">
+            -
+          </span>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2 text-center">
+          <div class="rounded-2xl bg-[#D1F4E0] py-3.5 px-1">
+            <p id="stat-box-hadir" class="text-xl font-extrabold text-[#065F46]">0</p>
+            <p class="text-[11px] font-bold text-[#065F46] mt-0.5">Hadir</p>
+          </div>
+          <div class="rounded-2xl bg-[#FDE68A]/80 py-3.5 px-1">
+            <p id="stat-box-telat" class="text-xl font-extrabold text-[#92400E]">0</p>
+            <p class="text-[11px] font-bold text-[#92400E] mt-0.5">Terlambat</p>
+          </div>
+          <div class="rounded-2xl bg-[#DBEAFE] py-3.5 px-1">
+            <p id="stat-box-izin" class="text-xl font-extrabold text-[#1E40AF]">0</p>
+            <p class="text-[11px] font-bold text-[#1E40AF] mt-0.5">Izin</p>
+          </div>
+          <div class="rounded-2xl bg-[#FEE2E2] py-3.5 px-1">
+            <p id="stat-box-alpa" class="text-xl font-extrabold text-[#991B1B]">0</p>
+            <p class="text-[11px] font-bold text-[#991B1B] mt-0.5">Alpa</p>
+          </div>
+        </div>
+
+        <div class="rounded-[28px] border border-slate-200 bg-white p-4 space-y-3">
+          <div class="grid grid-cols-7 text-center text-[11px] font-bold text-slate-500">
+            <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+          </div>
+          <div id="ortu-calendar-grid" class="grid grid-cols-7 gap-1.5 text-center text-xs font-extrabold"></div>
+        </div>
+
+        <div class="rounded-[28px] border border-slate-200 bg-white p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-[#0F172A]">Peringkat keluarga</h3>
+            <button type="button" id="btn-export-csv-top" onclick="exportSelectedChildCsv()" class="px-3.5 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-xs font-extrabold text-[#0F172A] cursor-pointer">
+              Unduh CSV
+            </button>
+          </div>
+          <div id="ortu-ranking-list" class="space-y-2.5"></div>
+        </div>
+
+        <div id="ortu-history"></div>
+      </div>
+
+      <!-- TAB 4: LANGGANAN -->
+      <div id="ortu-panel-aktivasi" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-2xl font-extrabold text-[#0F172A]">Langganan</h2>
+            <p id="ortu-sub-status-text" class="text-xs text-slate-500">-</p>
+          </div>
+          <span id="ortu-act-id-pill" class="font-mono text-xs font-extrabold px-3 py-1 rounded-full bg-blue-50 text-[#1D4ED8]">
+            -
+          </span>
+        </div>
+
+        <div class="rounded-[28px] bg-[#0F172A] text-white p-5 space-y-3">
+          <div>
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Kode Aktivasi</p>
+            <h3 class="text-sm font-extrabold">Masukkan Kode Aktivasi dari Developer</h3>
+          </div>
+          <form onsubmit="redeemCodeInParentTab(event)" class="flex gap-2">
+            <input type="text" id="ortu-code-field" required placeholder="HDR-XXXX-XXXX" class="flex-1 px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/20 font-mono text-xs font-extrabold uppercase text-white placeholder:text-slate-400" />
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-blue-600 text-white font-extrabold text-xs cursor-pointer shrink-0">
+              Aktifkan
+            </button>
+          </form>
+        </div>
+
+        <div class="rounded-[28px] border border-slate-200 bg-white p-5 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-[#0F172A]">Transfer &amp; Upload Bukti</h3>
+            <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#15803D]">Rp 25.000 / 30 Hari</span>
+          </div>
+
+          <div class="rounded-2xl p-3 bg-slate-50 border border-slate-200 text-xs space-y-1">
+            <p class="font-extrabold text-[#0F172A]">BCA / DANA / GoPay • 7890-4412-88</p>
+            <p class="text-slate-500">a.n. Developer HadirAman</p>
+          </div>
+
+          <form onsubmit="submitTransferProof(event)" class="space-y-3 text-xs">
+            <div class="grid grid-cols-2 gap-2">
+              <select id="trf-method" class="px-3 py-2.5 rounded-xl border border-slate-200 bg-white font-bold">
+                <option value="Transfer Bank BCA">BCA</option>
+                <option value="E-Wallet DANA">DANA</option>
+                <option value="E-Wallet GoPay">GoPay</option>
+              </select>
+              <input type="text" id="trf-sender" required placeholder="Nama pengirim" class="px-3 py-2.5 rounded-xl border border-slate-200 bg-white font-semibold" />
+            </div>
+
+            <div>
+              <input type="file" id="trf-file" accept="image/*" required onchange="previewTransferReceipt(event)" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs file:mr-2.5 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-[#1D4ED8] file:text-white cursor-pointer" />
+              <div id="trf-preview-box" class="hidden mt-2 p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2.5">
+                <img id="trf-preview-img" src="" alt="Bukti Transfer" class="w-12 h-12 rounded-lg object-cover border border-slate-300" />
+                <span id="trf-preview-name" class="text-xs font-bold text-slate-700 truncate"></span>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full py-3 rounded-2xl bg-[#0F172A] text-white font-extrabold text-xs cursor-pointer">
+              Kirim Bukti Transfer
+            </button>
+          </form>
+
+          <div id="ortu-transfer-history" class="space-y-2 pt-1"></div>
+        </div>
+      </div>
+    </div>
+
+    <nav aria-label="Menu Bawah Orang Tua" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 px-2 py-2 grid grid-cols-4 z-30">
+      <button type="button" id="ortu-tab-pantau" onclick="switchOrtuTab('pantau')" class="relative flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-extrabold text-[#1D4ED8] cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span>Pantau</span>
+        <span id="badge-ortu-pantau" class="hidden absolute top-0.5 right-4 px-1.5 rounded-full text-[9px] font-extrabold bg-rose-600 text-white">0</span>
+      </button>
+
+      <button type="button" id="ortu-tab-data" onclick="switchOrtuTab('data')" class="flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold text-slate-500 cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+        </svg>
+        <span>Anak</span>
+      </button>
+
+      <button type="button" id="ortu-tab-ranking" onclick="switchOrtuTab('ranking')" class="flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold text-slate-500 cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+        </svg>
+        <span>Rekap</span>
+      </button>
+
+      <button type="button" id="ortu-tab-aktivasi" onclick="switchOrtuTab('aktivasi')" class="relative flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold text-slate-500 cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" />
+        </svg>
+        <span>Langganan</span>
+        <span id="badge-ortu-aktivasi" class="hidden absolute top-0.5 right-4 px-1.5 rounded-full text-[9px] font-extrabold bg-amber-500 text-slate-950">0</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- 3. DASHBOARD AKUN ANAK                                                  -->
+  <!-- ======================================================================= -->
+  <section id="screen-anak" class="hidden flex-1 flex flex-col max-w-md w-full mx-auto bg-white shadow-sm border-x border-slate-100 pb-20">
+    <div class="p-5 space-y-4 flex-1 flex flex-col">
+      <header class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <img id="anak-head-avatar" src="" alt="Foto Profil Anak" class="w-11 h-11 rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0" />
+          <div>
+            <h2 id="anak-head-nama" class="text-2xl leading-tight font-extrabold tracking-tight text-[#0F172A]">Halo</h2>
+            <p id="anak-head-meta" class="text-xs font-medium text-slate-500">Absensi hari ini</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="anak-window-pill" class="px-3 py-1.5 rounded-full bg-[#DBEAFE] text-[#1D4ED8] text-[11px] font-extrabold">
+            --:--
+          </span>
+          <button
+            type="button"
+            onclick="logoutAccount()"
+            title="Keluar Akun"
+            class="w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 hover:text-rose-600 cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="anak-inbox-box" class="hidden rounded-2xl p-3 bg-blue-50 border border-blue-200 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-extrabold text-[#1E3A8A]">Pemberitahuan (<span id="anak-inbox-count">0</span>)</span>
+        </div>
+        <div id="anak-inbox-list" class="space-y-1.5"></div>
+      </div>
+
+      <div id="anak-expired-lock" class="hidden rounded-[28px] p-6 bg-amber-50 border border-amber-300 text-center space-y-2 my-auto">
+        <h3 class="text-base font-extrabold text-[#0F172A]">Masa Aktif Aplikasi Berakhir</h3>
+        <p class="text-xs text-slate-600">
+          Minta Orang Tua memperpanjang langganan di akun <strong id="anak-lock-parent-id">-</strong>.
+        </p>
+      </div>
+
+      <div id="anak-active-wrapper" class="flex-1 flex flex-col">
+        <div id="anak-panel-absen" class="flex-1 flex flex-col justify-between space-y-4">
+          <div id="anak-gps-alert" class="hidden rounded-2xl p-3.5 bg-rose-50 border border-rose-200 text-xs text-rose-800 font-bold"></div>
+
+          <div id="anak-camera-locked-box" class="hidden rounded-[32px] bg-[#0F172A] text-white p-6 flex-1 min-h-[340px] flex flex-col items-center justify-center text-center space-y-3">
+            <div class="w-14 h-14 rounded-full bg-white/10 flex items-center justify-center text-2xl">🔒</div>
+            <p id="anak-locked-heading" class="text-base font-extrabold">Kamera &amp; Kriteria Terkunci</p>
+            <p id="anak-locked-body" class="text-xs text-slate-300 max-w-xs leading-relaxed">
+              Menu foto selfie dan kriteria angka jari hanya terbuka di jam durasi Check-In / Check-Out.
+            </p>
+          </div>
+
+          <div id="anak-camera-open-box" class="space-y-4">
+            <div class="relative rounded-[32px] overflow-hidden bg-[#0F172A] min-h-[360px] flex flex-col justify-between">
+              <div class="relative z-10 p-4 flex items-start justify-between">
+                <span id="anak-gps-pill" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white text-xs font-extrabold text-[#065F46] shadow-xs">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#15803D]"></span>
+                  GPS siap
+                </span>
+
+                <div class="w-20 h-20 rounded-full bg-[#F59E0B] text-[#0F172A] flex flex-col items-center justify-center shadow-md shrink-0">
+                  <span id="anak-finger-digit" class="text-3xl leading-none font-extrabold">1</span>
+                  <span class="text-[11px] font-bold mt-0.5">jari</span>
+                </div>
+              </div>
+
+              <div class="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-2">
+                <div class="w-44 h-56 rounded-[999px] border-2 border-dashed border-slate-400/70 flex items-center justify-center">
+                  <span id="anak-cam-preview-icon" class="text-4xl opacity-60">☝️</span>
+                </div>
+                <p id="anak-finger-desc" class="mt-4 text-sm font-extrabold text-white text-center">
+                  Tunjukkan jari sesuai angka di samping wajah
+                </p>
+              </div>
+
+              <video id="anak-video" autoplay playsinline muted class="hidden absolute inset-0 w-full h-full object-cover"></video>
+              <div class="animate-scan absolute inset-x-6 top-16 h-0.5 bg-sky-400/70 pointer-events-none"></div>
+
+              <div id="anak-cam-watermark" class="relative z-10 bg-black/70 px-4 py-2.5 text-center text-[11px] font-semibold text-slate-200">
+                -
+              </div>
+            </div>
+
+            <div class="flex flex-col items-center space-y-2 pt-1">
+              <button
+                type="button"
+                onclick="captureStudentAttendance()"
+                aria-label="Ambil foto absensi"
+                class="w-18 h-18 rounded-full p-1 border-4 border-[#1D4ED8] bg-white flex items-center justify-center shadow-md active:scale-95 transition cursor-pointer"
+              >
+                <span class="w-13 h-13 rounded-full bg-[#1D4ED8] block"></span>
+              </button>
+              <p id="anak-capture-btn-text" class="text-sm font-extrabold text-[#0F172A]">Ambil foto absensi</p>
+              <button
+                type="button"
+                id="anak-btn-reroll"
+                onclick="rerollFingerChallenge()"
+                class="text-xs font-extrabold text-[#1D4ED8] underline underline-offset-4 cursor-pointer"
+              >
+                Acak angka jari
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="anak-panel-ekskul" class="hidden space-y-4">
+          <div class="rounded-[28px] border border-slate-200 bg-white p-5 space-y-3.5">
+            <div>
+              <h3 class="text-base font-extrabold text-[#0F172A]">Ekstrakurikuler / Les Mendadak</h3>
+              <p class="text-xs text-slate-500">Laporkan les tambahan di sekolah dengan foto selfie angka jari acak.</p>
+            </div>
+
+            <form onsubmit="submitStudentEkskul(event)" class="space-y-3 text-xs">
+              <div>
+                <label for="anak-eks-title" class="block font-bold text-slate-700 mb-1">Nama Kegiatan / Les</label>
+                <input type="text" id="anak-eks-title" required placeholder="Contoh: Pramuka / Les Matematika" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-semibold" />
+              </div>
+              <div>
+                <label for="anak-eks-end" class="block font-bold text-slate-700 mb-1">Perkiraan Selesai</label>
+                <input type="time" id="anak-eks-end" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-bold" />
+              </div>
+              <div class="rounded-2xl p-3 bg-[#FEF3C7] border border-amber-300 flex items-center justify-between">
+                <span id="anak-eks-finger-text" class="font-extrabold text-amber-950">Kriteria Selfie: Angka Jari 1</span>
+                <span id="anak-eks-finger-badge" class="w-8 h-8 rounded-full bg-[#F59E0B] text-[#0F172A] font-extrabold flex items-center justify-center">1</span>
+              </div>
+              <button type="submit" class="w-full py-3.5 rounded-2xl bg-[#1D4ED8] text-white font-extrabold text-xs cursor-pointer">
+                Ambil Selfie &amp; Simpan Ekskul
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div id="anak-panel-ranking" class="hidden space-y-4">
+          <div class="rounded-[28px] border border-slate-200 bg-white p-5 space-y-3">
+            <h3 class="text-base font-extrabold text-[#0F172A]">Ranking Absensi</h3>
+            <div id="anak-ranking-list" class="space-y-2.5"></div>
+          </div>
+          <div id="anak-history"></div>
+        </div>
+      </div>
+    </div>
+
+    <nav aria-label="Menu Bawah Anak" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 py-3.5 px-4 grid grid-cols-3 text-center z-30">
+      <button type="button" id="anak-tab-absen" onclick="switchAnakTab('absen')" class="text-xs font-extrabold text-[#1D4ED8] cursor-pointer">
+        Absen
+      </button>
+      <button type="button" id="anak-tab-ekskul" onclick="switchAnakTab('ekskul')" class="text-xs font-bold text-slate-500 cursor-pointer">
+        Ekskul / Les
+      </button>
+      <button type="button" id="anak-tab-ranking" onclick="switchAnakTab('ranking')" class="text-xs font-bold text-slate-500 cursor-pointer">
+        Ranking
+      </button>
+    </nav>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- 4. DASHBOARD AKUN DEVELOPER                                             -->
+  <!-- ======================================================================= -->
+  <section id="screen-dev" class="hidden flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <header class="bg-[#0F172A] text-white rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Akun Developer</span>
+        <h2 class="text-lg sm:text-xl font-extrabold">Manajemen ID Aktif, ID Expired &amp; Pending Pembayaran</h2>
+        <p class="text-xs text-slate-300">Pilih ID akun pada daftar untuk memeriksa bukti transfer &amp; generate kode aktivasi.</p>
+      </div>
+      <button type="button" onclick="logoutAccount()" class="self-start sm:self-auto px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-extrabold cursor-pointer">
+        Keluar Akun
+      </button>
+    </header>
+
+    <div id="dev-inbox-box" class="hidden bg-white rounded-3xl p-4 border-2 border-amber-300 shadow-2xs space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-extrabold text-amber-950">Notifikasi Pembayaran Masuk (Belum Diproses)</span>
+        <span id="dev-inbox-count" class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">0</span>
+      </div>
+      <div id="dev-inbox-list" class="space-y-2"></div>
+    </div>
+
+    <nav aria-label="Filter Akun Developer" class="grid grid-cols-3 gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs">
+      <button type="button" id="dev-tab-pending" onclick="switchDevTab('pending')" class="py-2.5 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer bg-[#1D4ED8] text-white flex items-center justify-center gap-1.5">
+        <span>Pending Pembayaran</span>
+        <span id="dev-badge-pending" class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>
+      </button>
+      <button type="button" id="dev-tab-active" onclick="switchDevTab('active')" class="py-2.5 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer text-slate-600 hover:bg-slate-50 flex items-center justify-center gap-1.5">
+        <span>ID Aktif</span>
+        <span id="dev-badge-active" class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">0</span>
+      </button>
+      <button type="button" id="dev-tab-expired" onclick="switchDevTab('expired')" class="py-2.5 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer text-slate-600 hover:bg-slate-50 flex items-center justify-center gap-1.5">
+        <span>ID Expired</span>
+        <span id="dev-badge-expired" class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 text-slate-800">0</span>
+      </button>
+    </nav>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="lg:col-span-6 bg-white rounded-3xl p-5 border border-slate-200 shadow-2xs space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 id="dev-list-heading" class="text-base font-extrabold text-[#0F172A]">Pending Pembayaran</h3>
+          <span class="text-[11px] text-slate-400">Klik akun untuk detail</span>
+        </div>
+        <div id="dev-filtered-list" class="space-y-2.5"></div>
+      </div>
+
+      <div class="lg:col-span-6 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-2xs space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">Detail &amp; Pemrosesan Akun</span>
+            <h3 id="dev-detail-title" class="text-base font-extrabold text-[#0F172A]">Pilih Akun di Sebelah Kiri</h3>
+          </div>
+          <span id="dev-detail-status-pill" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-700">-</span>
+        </div>
+
+        <div id="dev-detail-content" class="space-y-4 text-xs">
+          <p class="text-slate-500">Klik salah satu akun pada daftar untuk melihat rincian ID, anak terdaftar, bukti transfer, serta tombol konfirmasi.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // =========================================================================
+    // KONFIGURASI SUPABASE & JEMBATAN APK
+    // =========================================================================
+    const SUPABASE_URL = 'https://mjmtazgnkggmnkacpwqo.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1qbXRhemdua2dnbW5rYWNwd3FvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MDAwNDIsImV4cCI6MjExMjk3NjA0Mn0.Zu-TQFwd3y9wC0FpGfUCvXh5s0PPQeRYdq4uEgTmrtw';
+    const SUPER_ACTION_URL = 'https://mjmtazgnkggmnkacpwqo.supabase.co/functions/v1/super-action';
+    const SESSION_KEY = 'hadiraman_live_session';
+    const FINGER_EMOJIS = { 1: '☝️', 2: '✌️', 3: '🤟', 4: '🖖', 5: '🖐️' };
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const state = {
+      session: null,
+      deviceId: 'WEB-' + (localStorage.getItem('hadiraman_dev_id') || (() => {
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(6))).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+        localStorage.setItem('hadiraman_dev_id', id);
+        return id;
+      })()),
+      fcmToken: null,
+      fakeGpsFlag: false,
+      registerRole: 'parent',
+      ortuTab: 'pantau',
+      ortuNotifOpen: false,
+      selectedChildId: null,
+      isAddingNewChild: false,
+      selectedAbsCat: 'Sakit',
+      anakTab: 'absen',
+      fingerChallenge: Math.floor(Math.random() * 5) + 1,
+      ekskulFinger: Math.floor(Math.random() * 5) + 1,
+      devTab: 'pending',
+      devSelectedParentId: null,
+      parentData: null,
+      children: [],
+      todayCycle: null,
+      history: {},
+      holidays: [],
+      notifications: [],
+      ranking: [],
+      payments: [],
+      codes: [],
+      allParents: []
+    };
+
+    let regChildPhotoFile = null;
+    let parentChildPhotoFile = null;
+    let draftReceiptFile = null;
+
+    const _p2 = (n) => String(n).padStart(2, '0');
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function getRealNow() {
+      const d = new Date();
+      return {
+        date: `${d.getFullYear()}-${_p2(d.getMonth() + 1)}-${_p2(d.getDate())}`,
+        hm: `${_p2(d.getHours())}:${_p2(d.getMinutes())}`,
+        hms: `${_p2(d.getHours())}:${_p2(d.getMinutes())}:${_p2(d.getSeconds())}`
+      };
+    }
+
+    function todayStr() { return getRealNow().date; }
+    function nowHM() { return getRealNow().hm; }
+
+    function addDaysStr(s, n) {
+      const x = new Date(s + 'T12:00:00');
+      x.setDate(x.getDate() + n);
+      return `${x.getFullYear()}-${_p2(x.getMonth() + 1)}-${_p2(x.getDate())}`;
+    }
+
+    function isOff(s) {
+      const w = new Date(s + 'T12:00:00').getDay();
+      return w === 0 || w === 6 || (state.holidays || []).includes(s);
+    }
+
+    function formatIndoDate(isoStr) {
+      const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const d = new Date(isoStr + 'T12:00:00');
+      return `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+    }
+
+    function formatIndoMonthYear(isoStr) {
+      const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+      const d = new Date(isoStr + 'T12:00:00');
+      return `${months[d.getMonth()]} ${d.getFullYear()}`;
+    }
+
+    function notify(msg, type = 'success') {
+      const el = document.getElementById('global-toast');
+      el.className = 'fixed bottom-20 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[92%] rounded-2xl px-4 py-3 shadow-xl border text-xs font-bold text-center transition';
+      if (type === 'error') el.classList.add('bg-rose-900', 'text-white', 'border-rose-700');
+      else if (type === 'info') el.classList.add('bg-[#0F172A]', 'text-white', 'border-slate-700');
+      else el.classList.add('bg-[#1D4ED8]', 'text-white', 'border-blue-500');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__tTimer);
+      window.__tTimer = setTimeout(() => el.classList.add('hidden'), 3400);
+    }
+
+    async function hashSecret(text) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function apiCall(action, payload = {}) {
+      const res = await fetch(SUPER_ACTION_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
+        },
+        body: JSON.stringify({ action, ...payload })
+      });
+      const json = await res.json().catch(() => ({ ok: false, message: 'Respons server tidak valid' }));
+      if (!res.ok || json.ok === false) {
+        throw new Error(json.message || json.error || 'Permintaan gagal');
+      }
+      return json;
+    }
+
+    async function uploadToPrivateBucket(bucket, path, fileOrDataUrl) {
+      let blob;
+      if (typeof fileOrDataUrl === 'string') {
+        const parts = fileOrDataUrl.split(',');
+        const mime = parts[0].match(/:(.*?);/)[1];
+        const bin = atob(parts[1]);
+        const u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        blob = new Blob([u8], { type: mime });
+      } else {
+        blob = fileOrDataUrl;
+      }
+      const { error } = await sb.storage.from(bucket).upload(path, blob, { upsert: true });
+      if (error) throw new Error(error.message);
+      return path;
+    }
+
+    // =========================================================================
+    // JEMBATAN APK (ANDROIDBRIDGE)
+    // =========================================================================
+    function initAndroidBridge() {
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getDeviceId === 'function') {
+          const nativeId = String(window.AndroidBridge.getDeviceId() || '').trim();
+          if (nativeId.length >= 4) state.deviceId = nativeId;
+        }
+        if (window.AndroidBridge && typeof window.AndroidBridge.getFcmToken === 'function') {
+          const tok = String(window.AndroidBridge.getFcmToken() || '').trim();
+          if (tok.length >= 10) state.fcmToken = tok;
+        }
+      } catch (e) {
+        console.warn('AndroidBridge belum tersedia:', e);
+      }
+      document.getElementById('device-status-label').textContent = `Perangkat: ${state.deviceId}`;
+    }
+
+    window.onNativeFcmToken = async function (token) {
+      state.fcmToken = String(token || '').trim();
+      if (state.session && state.fcmToken) {
+        await sb.rpc('register_push_token', {
+          p_account_id: state.session.id,
+          p_role: state.session.role,
+          p_device_id: state.deviceId,
+          p_fcm_token: state.fcmToken
+        }).catch(() => {});
+      }
+    };
+
+    window.onNativeFakeGpsDetected = async function (detail) {
+      state.fakeGpsFlag = true;
+      notify('Fake GPS / Mock Location terdeteksi!', 'error');
+      if (state.session) {
+        await apiCall('log_fake_gps', {
+          account_id: state.session.id,
+          device_id: state.deviceId,
+          detail: detail || 'Mock location terdeteksi oleh perangkat'
+        }).catch(() => {});
+      }
+      renderApp();
+    };
+
+    setInterval(() => {
+      const el = document.getElementById('auth-clock-pill');
+      if (el) el.textContent = getRealNow().hms;
+    }, 1000);
+
+    // =========================================================================
+    // AUTENTIKASI & PENDAFTARAN
+    // =========================================================================
+    function toggleAuthRegisterPanel(showReg) {
+      document.getElementById('auth-login-box').classList.toggle('hidden', showReg);
+      document.getElementById('auth-register-box').classList.toggle('hidden', !showReg);
+      if (showReg) setRegisterRole(state.registerRole);
+    }
+
+    function togglePasswordVisibility(inputId) {
+      const el = document.getElementById(inputId);
+      if (el) el.type = el.type === 'password' ? 'text' : 'password';
+    }
+
+    function setRegisterRole(role) {
+      state.registerRole = role;
+      const btnP = document.getElementById('reg-type-parent');
+      const btnC = document.getElementById('reg-type-child');
+      const extra = document.getElementById('reg-child-extra');
+      if (role === 'child') {
+        btnC.className = 'py-2.5 px-3 rounded-xl border text-xs font-extrabold cursor-pointer bg-[#1D4ED8] text-white border-[#1D4ED8]';
+        btnP.className = 'py-2.5 px-3 rounded-xl border text-xs font-extrabold cursor-pointer bg-slate-50 text-slate-700 border-slate-200';
+        extra.classList.remove('hidden');
+        document.getElementById('reg-parent-extra').classList.add('hidden');
+      } else {
+        btnP.className = 'py-2.5 px-3 rounded-xl border text-xs font-extrabold cursor-pointer bg-[#1D4ED8] text-white border-[#1D4ED8]';
+        btnC.className = 'py-2.5 px-3 rounded-xl border text-xs font-extrabold cursor-pointer bg-slate-50 text-slate-700 border-slate-200';
+        extra.classList.add('hidden');
+        document.getElementById('reg-parent-extra').classList.remove('hidden');
+      }
+    }
+
+    function handleRegChildPhotoChange(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      regChildPhotoFile = file;
+      const img = document.getElementById('reg-photo-preview');
+      img.src = URL.createObjectURL(file);
+      img.classList.remove('hidden');
+    }
+
+    async function handleAuthLogin(e) {
+      e.preventDefault();
+      try {
+        const id = document.getElementById('login-id').value.trim().toUpperCase();
+        const password = document.getElementById('login-password').value;
+        const password_hash = await hashSecret(password);
+
+        // Coba login sebagai anak terlebih dahulu jika ID cocok di RPC device binding
+        const bindCheck = await sb.rpc('verify_and_bind_child_device', {
+          p_child_id: id,
+          p_device_id: state.deviceId
+        });
+
+        if (!bindCheck.error && bindCheck.data && bindCheck.data.ok === false && bindCheck.data.code === 'DEVICE_MISMATCH') {
+          return notify(bindCheck.data.message || 'Akun anak terkunci pada perangkat lain.', 'error');
+        }
+
+        if (!bindCheck.error && bindCheck.data && bindCheck.data.is_child) {
+          const res = await apiCall('login_child', {
+            login_id: id,
+            password_hash,
+            device_id: state.deviceId,
+            fcm_token: state.fcmToken
+          });
+          state.session = { role: 'child', id: res.child.login_id };
+          localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+          await syncDashboardFromServer();
+          notify(`Halo, ${res.child.nama}!`, 'success');
+          return;
+        }
+
+        const res = await apiCall('login_parent_or_dev', {
+          id,
+          password_hash,
+          device_id: state.deviceId,
+          fcm_token: state.fcmToken
+        });
+        state.session = { role: res.role, id: res.account.id };
+        localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+        await syncDashboardFromServer();
+        notify(`Berhasil masuk sebagai ${res.account.id}.`, 'success');
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    async function handleAuthRegister(e) {
+      e.preventDefault();
+      try {
+        const newId = document.getElementById('reg-id').value.trim().toUpperCase();
+        const pass = document.getElementById('reg-password').value;
+        const password_hash = await hashSecret(pass);
+
+        if (state.registerRole === 'child') {
+          const parent_id = document.getElementById('reg-parent-ref').value.trim().toUpperCase();
+          const code = document.getElementById('reg-invite').value.trim().toUpperCase();
+          const nama = document.getElementById('reg-child-nama').value.trim();
+          const kelas = document.getElementById('reg-child-kelas').value.trim();
+          const sekolah = document.getElementById('reg-child-sekolah').value.trim();
+          if (!parent_id || !code || !nama || !kelas || !sekolah) {
+            return notify('Lengkapi seluruh data pendaftaran anak.', 'error');
+          }
+
+          let photo_path = null;
+          if (regChildPhotoFile) {
+            photo_path = `${newId}/avatar.jpg`;
+            await uploadToPrivateBucket('avatars', photo_path, regChildPhotoFile);
+          }
+
+          await apiCall('register_child_with_invite', {
+            parent_id,
+            code,
+            login_id: newId,
+            password_hash,
+            nama,
+            kelas,
+            sekolah,
+            photo_path,
+            device_id: state.deviceId
+          });
+
+          regChildPhotoFile = null;
+          state.session = { role: 'child', id: newId };
+          localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+          await syncDashboardFromServer();
+          notify(`Akun anak ${newId} berhasil didaftarkan!`, 'success');
+          return;
+        }
+
+        const pin = document.getElementById('reg-pin').value.trim();
+        if (!/^\d{6}$/.test(pin)) return notify('PIN pemulihan harus 6 angka.', 'error');
+        if (!document.getElementById('reg-consent').checked) {
+          return notify('Centang persetujuan foto & lokasi anak.', 'error');
+        }
+
+        await apiCall('register_parent', {
+          id: newId,
+          password_hash,
+          pin_hash: await hashSecret(pin)
+        });
+
+        state.session = { role: 'parent', id: newId };
+        state.ortuTab = 'data';
+        state.isAddingNewChild = true;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+        await syncDashboardFromServer();
+        notify(`Akun orang tua ${newId} berhasil dibuat!`, 'success');
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    function openForgotPasswordModal() {
+      const m = document.getElementById('forgot-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeForgotPasswordModal() {
+      const m = document.getElementById('forgot-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    async function handleForgotPasswordSubmit(e) {
+      e.preventDefault();
+      try {
+        const id = document.getElementById('forgot-id').value.trim().toUpperCase();
+        const pin = document.getElementById('forgot-pin').value.trim();
+        const newPass = document.getElementById('forgot-new-pass').value;
+        await apiCall('reset_password_with_pin', {
+          id,
+          pin_hash: await hashSecret(pin),
+          new_password_hash: await hashSecret(newPass)
+        });
+        closeForgotPasswordModal();
+        notify(`Password ${id} berhasil diperbarui.`, 'success');
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    function logoutAccount() {
+      stopCam();
+      state.session = null;
+      state.ortuNotifOpen = false;
+      localStorage.removeItem(SESSION_KEY);
+      renderApp();
+      notify('Anda telah keluar dari akun.', 'info');
+    }
+
+    // =========================================================================
+    // SINKRONISASI DATA DARI SUPABASE
+    // =========================================================================
+    async function syncDashboardFromServer() {
+      if (!state.session) {
+        renderApp();
+        return;
+      }
+      try {
+        if (state.fcmToken) {
+          await sb.rpc('register_push_token', {
+            p_account_id: state.session.id,
+            p_role: state.session.role,
+            p_device_id: state.deviceId,
+            p_fcm_token: state.fcmToken
+          }).catch(() => {});
+        }
+
+        const res = await apiCall('get_dashboard_state', {
+          role: state.session.role,
+          account_id: state.session.id,
+          cycle_date: todayStr()
+        });
+
+        state.holidays = res.holidays || [];
+        state.notifications = res.notifications || [];
+
+        if (state.session.role === 'parent') {
+          state.parentData = res.parent || { id: state.session.id, isActive: false, daysLeft: 0 };
+          state.children = res.children || [];
+          state.history = res.history || {};
+          state.ranking = res.ranking || [];
+          state.payments = res.payments || [];
+          if (!state.selectedChildId && state.children.length > 0) {
+            state.selectedChildId = state.children[0].loginId;
+          }
+          const activeChild = getActiveChildForParent();
+          if (activeChild) {
+            state.todayCycle = (res.cycles && res.cycles[activeChild.loginId]) || emptyCycle();
+          }
+        } else if (state.session.role === 'child') {
+          state.parentData = res.parent || { id: res.child?.parentId || '-', isActive: false, daysLeft: 0 };
+          state.children = res.child ? [res.child] : [];
+          state.todayCycle = res.todayCycle || emptyCycle();
+          state.history = res.history || {};
+          state.ranking = res.ranking || [];
+        } else if (state.session.role === 'dev') {
+          state.allParents = res.parents || [];
+          state.payments = res.payments || [];
+          state.codes = res.codes || [];
+          if (!state.devSelectedParentId && state.allParents.length > 0) {
+            state.devSelectedParentId = state.allParents[0].id;
+          }
+        }
+
+        renderApp();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    function emptyCycle() {
+      return { checkIn: null, checkOut: null, ekskulList: [], absence: null };
+    }
+
+    function getActiveChildForParent() {
+      if (!state.children.length) return null;
+      return state.children.find((c) => c.loginId === state.selectedChildId) || state.children[0];
+    }
+
+    function getLoggedInChild() {
+      return state.children[0] || null;
+    }
+
+    // =========================================================================
+    // GPS ASLI & KAMERA SELFIE
+    // =========================================================================
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const r = Math.PI / 180;
+      const dLat = (lat2 - lat1) * r;
+      const dLon = (lon2 - lon1) * r;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) ** 2;
+      return 12742000 * Math.asin(Math.sqrt(a));
+    }
+
+    function getDevicePosition() {
+      return new Promise((resolve, reject) => {
+        if (state.fakeGpsFlag) {
+          return reject(new Error('Fake GPS / Mock Location terdeteksi.'));
+        }
+        if (window.AndroidBridge && typeof window.AndroidBridge.isMockLocation === 'function') {
+          try {
+            if (window.AndroidBridge.isMockLocation()) {
+              state.fakeGpsFlag = true;
+              return reject(new Error('Mock location terdeteksi oleh perangkat.'));
+            }
+          } catch (_) {}
+        }
+        if (!navigator.geolocation) {
+          return reject(new Error('GPS tidak tersedia di perangkat ini.'));
+        }
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            acc: pos.coords.accuracy
+          }),
+          (err) => reject(new Error('Gagal mendapatkan lokasi GPS: ' + err.message)),
+          { enableHighAccuracy: true, timeout: 12000 }
+        );
+      });
+    }
+
+    async function validateSchoolGeofence(child) {
+      const pos = await getDevicePosition();
+      if (typeof child.lat !== 'number' || typeof child.lng !== 'number' || Number.isNaN(child.lat) || Number.isNaN(child.lng)) {
+        throw new Error('Lokasi sekolah belum ditetapkan oleh orang tua pada tab Anak.');
+      }
+      const dist = Math.round(haversineMeters(child.lat, child.lng, pos.lat, pos.lng));
+      const radius = Number(child.rad) || 100;
+      if (dist > radius) {
+        throw new Error(`Posisi di luar radius sekolah (${dist} m dari batas ${radius} m).`);
+      }
+      return { ...pos, dist };
+    }
+
+    function stopCam() {
+      if (window.__camStream) {
+        window.__camStream.getTracks().forEach((t) => t.stop());
+        window.__camStream = null;
+      }
+      const vid = document.getElementById('anak-video');
+      if (vid) {
+        vid.srcObject = null;
+        vid.classList.add('hidden');
+      }
+    }
+
+    function captureVideoFrameToDataUrl(videoEl) {
+      if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) {
+        throw new Error('Kamera belum siap mengambil gambar.');
+      }
+      const w = 640;
+      const h = Math.round((w * videoEl.videoHeight) / videoEl.videoWidth);
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(videoEl, 0, 0, w, h);
+      return canvas.toDataURL('image/jpeg', 0.82);
+    }
+
+    // =========================================================================
+    // AKSI ORANG TUA
+    // =========================================================================
+    function switchOrtuTab(tab) {
+      state.ortuTab = tab;
+      if (tab === 'data') {
+        const ch = getActiveChildForParent();
+        parentChildPhotoFile = null;
+        document.getElementById('inp-child-photo').value = '';
+        if (ch && ch.photoUrl) document.getElementById('inp-child-photo-preview').src = ch.photoUrl;
+      }
+      renderOrtuScreen();
+      if (tab === 'pantau' || tab === 'ranking' || tab === 'aktivasi') {
+        syncDashboardFromServer();
+      }
+    }
+
+    async function selectParentChild(childId) {
+      state.selectedChildId = childId;
+      state.isAddingNewChild = false;
+      renderOrtuScreen();
+      await syncDashboardFromServer();
+    }
+
+    function openAddNewChildForm() {
+      state.ortuTab = 'data';
+      state.isAddingNewChild = true;
+      parentChildPhotoFile = null;
+      document.getElementById('inp-child-photo').value = '';
+      document.getElementById('inp-child-photo-preview').removeAttribute('src');
+      renderOrtuScreen();
+    }
+
+    function handleParentChildPhotoUpload(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      parentChildPhotoFile = file;
+      document.getElementById('inp-child-photo-preview').src = URL.createObjectURL(file);
+    }
+
+    function setSchoolLocation() {
+      getDevicePosition()
+        .then((pos) => {
+          window.__schoolLoc = { lat: pos.lat, lng: pos.lng };
+          document.getElementById('inp-school-loc').textContent =
+            `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)} (tekan Simpan)`;
+          notify('Koordinat lokasi saat ini berhasil diambil.', 'info');
+        })
+        .catch((err) => notify(err.message, 'error'));
+    }
+
+    async function resetChildDeviceBind() {
+      const ch = getActiveChildForParent();
+      if (!ch) return;
+      try {
+        await apiCall('reset_child_device', {
+          parent_id: state.parentData.id,
+          child_id: ch.loginId
+        });
+        notify(`Ikatan Device ID ${ch.loginId} direset.`, 'success');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    async function createInvite() {
+      try {
+        const res = await apiCall('create_parent_invite', { parent_id: state.parentData.id });
+        document.getElementById('invite-code-out').textContent = res.code;
+        notify(`Kode undangan ${res.code} dibuat.`, 'info');
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    async function saveChildProfileAndCredentials(e) {
+      e.preventDefault();
+      try {
+        const nama = document.getElementById('inp-child-nama').value.trim();
+        const kelas = document.getElementById('inp-child-kelas').value.trim();
+        const sekolah = document.getElementById('inp-child-sekolah').value.trim();
+        const jam_masuk = document.getElementById('inp-child-masuk').value;
+        const jam_pulang = document.getElementById('inp-child-pulang').value;
+        const login_id = document.getElementById('inp-child-login-id').value.trim().toUpperCase();
+        const rawPass = document.getElementById('inp-child-login-pass').value;
+        const school_radius_m = Number(document.getElementById('inp-school-rad').value) || 100;
+        const currentEditing = state.isAddingNewChild ? null : getActiveChildForParent();
+
+        if (!nama || !kelas || !sekolah || !jam_masuk || !jam_pulang || !login_id) {
+          return notify('Lengkapi seluruh kolom data anak.', 'error');
+        }
+        if (state.isAddingNewChild && !rawPass) {
+          return notify('Masukkan password awal untuk akun anak baru.', 'error');
+        }
+        if (state.isAddingNewChild && !document.getElementById('inp-child-consent').checked) {
+          return notify('Centang persetujuan foto & lokasi anak.', 'error');
+        }
+
+        let photo_path = currentEditing ? currentEditing.photoPath || null : null;
+        if (parentChildPhotoFile) {
+          photo_path = `${login_id}/avatar.jpg`;
+          await uploadToPrivateBucket('avatars', photo_path, parentChildPhotoFile);
+        }
+
+        const lat = window.__schoolLoc ? window.__schoolLoc.lat : (currentEditing?.lat ?? null);
+        const lng = window.__schoolLoc ? window.__schoolLoc.lng : (currentEditing?.lng ?? null);
+
+        await apiCall('upsert_child_profile', {
+          parent_id: state.parentData.id,
+          is_new: Boolean(state.isAddingNewChild),
+          old_login_id: currentEditing ? currentEditing.loginId : null,
+          login_id,
+          password_hash: rawPass ? await hashSecret(rawPass) : null,
+          nama,
+          kelas,
+          sekolah,
+          jam_masuk,
+          jam_pulang,
+          photo_path,
+          school_lat: lat,
+          school_lng: lng,
+          school_radius_m
+        });
+
+        window.__schoolLoc = null;
+        parentChildPhotoFile = null;
+        state.isAddingNewChild = false;
+        state.selectedChildId = login_id;
+        notify('Data anak berhasil disimpan.', 'success');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    async function deleteChildData() {
+      const ch = getActiveChildForParent();
+      if (!ch) return;
+      if (state.children.length < 2) return notify('Minimal satu anak harus tetap ada.', 'error');
+      if (!confirm(`Hapus ${ch.nama} beserta riwayat absensinya?`)) return;
+      try {
+        await apiCall('delete_child_profile', {
+          parent_id: state.parentData.id,
+          child_id: ch.loginId
+        });
+        state.selectedChildId = null;
+        notify('Data anak dihapus.', 'info');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    function chooseAbsenceCat(cat) {
+      state.selectedAbsCat = cat;
+      renderOrtuAbsenceButtons();
+    }
+
+    function renderOrtuAbsenceButtons() {
+      document.querySelectorAll('.ortu-cat-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-cat') === state.selectedAbsCat;
+        btn.className = active
+          ? 'ortu-cat-btn py-2 rounded-xl border font-extrabold cursor-pointer bg-[#1D4ED8] text-white border-[#1D4ED8]'
+          : 'ortu-cat-btn py-2 rounded-xl border font-extrabold cursor-pointer bg-slate-50 text-slate-700 border-slate-200';
+      });
+    }
+
+    async function saveParentAbsenceOverride(e) {
+      e.preventDefault();
+      const ch = getActiveChildForParent();
+      if (!ch) return;
+      try {
+        const note = document.getElementById('ortu-absence-note').value.trim();
+        await apiCall('submit_parent_absence', {
+          parent_id: state.parentData.id,
+          child_id: ch.loginId,
+          cycle_date: todayStr(),
+          absence: {
+            cat: state.selectedAbsCat,
+            note: note || `Dikonfirmasi Orang Tua (${state.selectedAbsCat})`,
+            time: nowHM()
+          }
+        });
+        document.getElementById('ortu-absence-note').value = '';
+        notify(`Status ${ch.nama} ditetapkan: ${state.selectedAbsCat}.`, 'success');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    async function cancelParentAbsenceOverride() {
+      const ch = getActiveChildForParent();
+      if (!ch) return;
+      try {
+        await apiCall('cancel_parent_absence', {
+          parent_id: state.parentData.id,
+          child_id: ch.loginId,
+          cycle_date: todayStr()
+        });
+        notify('Status ketidakhadiran dibatalkan.', 'info');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    function previewTransferReceipt(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      draftReceiptFile = file;
+      document.getElementById('trf-preview-img').src = URL.createObjectURL(file);
+      document.getElementById('trf-preview-name').textContent = file.name;
+      document.getElementById('trf-preview-box').classList.remove('hidden');
+    }
+
+    async function submitTransferProof(e) {
+      e.preventDefault();
+      try {
+        const method = document.getElementById('trf-method').value;
+        const sender = document.getElementById('trf-sender').value.trim();
+        if (!sender || !draftReceiptFile) {
+          return notify('Lengkapi nama pengirim dan foto bukti transfer.', 'error');
+        }
+        const req_id = 'TRF-' + Date.now();
+        const receipt_path = `${state.parentData.id}/${req_id}.jpg`;
+        await uploadToPrivateBucket('receipts', receipt_path, draftReceiptFile);
+
+        await apiCall('submit_payment_request', {
+          req_id,
+          parent_id: state.parentData.id,
+          sender_name: sender,
+          method,
+          amount: 25000,
+          receipt_path
+        });
+
+        draftReceiptFile = null;
+        document.getElementById('trf-sender').value = '';
+        document.getElementById('trf-file').value = '';
+        document.getElementById('trf-preview-box').classList.add('hidden');
+        notify('Bukti transfer terkirim ke Developer!', 'success');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    async function redeemCodeInParentTab(e) {
+      e.preventDefault();
+      try {
+        const code = document.getElementById('ortu-code-field').value.trim().toUpperCase();
+        const res = await sb.rpc('redeem_activation_code', {
+          p_parent_id: state.parentData.id,
+          p_code: code
+        });
+        if (res.error) throw new Error(res.error.message);
+        if (!res.data || res.data.ok === false) {
+          return notify(res.data?.message || 'Kode aktivasi tidak valid.', 'error');
+        }
+        document.getElementById('ortu-code-field').value = '';
+        notify(`Aktivasi berhasil! Masa aktif +${res.data.days_added} hari.`, 'success');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    function toggleOrtuNotifDrawer() {
+      state.ortuNotifOpen = !state.ortuNotifOpen;
+      renderOrtuScreen();
+    }
+
+    async function markNotificationProcessed(notifId) {
+      try {
+        await apiCall('mark_notification_processed', { notif_id: notifId });
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // AKSI ANAK
+    // =========================================================================
+    function switchAnakTab(tab) {
+      state.anakTab = tab;
+      renderAnakScreen();
+    }
+
+    function rerollFingerChallenge() {
+      state.fingerChallenge = (state.fingerChallenge % 5) + 1;
+      renderAnakScreen();
+    }
+
+    function toMins(hhmm) {
+      const [h, m] = (hhmm || '07:15').split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function fromMins(m) {
+      const c = Math.max(0, Math.min(1439, m));
+      return `${_p2(Math.floor(c / 60))}:${_p2(c % 60)}`;
+    }
+
+    function getScheduleBounds(child) {
+      const inM = toMins(child.jamMasuk);
+      const outM = toMins(child.jamPulang);
+      return {
+        inStart: Math.max(0, inM - 45),
+        inEnd: Math.min(1439, inM + 15),
+        outStart: outM,
+        outEnd: Math.min(1439, outM + 60),
+        inStartStr: fromMins(Math.max(0, inM - 45)),
+        inEndStr: fromMins(Math.min(1439, inM + 15)),
+        outStartStr: fromMins(outM),
+        outEndStr: fromMins(Math.min(1439, outM + 60)),
+        inText: `${fromMins(Math.max(0, inM - 45))}–${fromMins(Math.min(1439, inM + 15))}`,
+        outText: `${fromMins(outM)}–${fromMins(Math.min(1439, outM + 60))}`
+      };
+    }
+
+    function getCurrentWindowStatus(child) {
+      const cycle = state.todayCycle || emptyCycle();
+      const now = toMins(nowHM());
+      const b = getScheduleBounds(child);
+      if (isOff(todayStr())) return { phase: 'off', open: false, type: null, bounds: b };
+      if (now < b.inStart) return { phase: 'early', open: false, type: null, bounds: b };
+      if (now >= b.inStart && now <= b.inEnd) {
+        return { phase: 'checkin', open: !cycle.checkIn && !cycle.absence, type: 'checkin', bounds: b };
+      }
+      if (now > b.inEnd && now < b.outStart) return { phase: 'midday', open: false, type: null, bounds: b };
+      if (now >= b.outStart && now <= b.outEnd) {
+        return {
+          phase: 'checkout',
+          open: Boolean(cycle.checkIn) && !cycle.checkOut && !cycle.absence,
+          type: 'checkout',
+          bounds: b
+        };
+      }
+      return { phase: 'closed', open: false, type: null, bounds: b };
+    }
+
+    async function captureStudentAttendance() {
+      const child = getLoggedInChild();
+      if (!child) return;
+      try {
+        const bindCheck = await sb.rpc('verify_and_bind_child_device', {
+          p_child_id: child.loginId,
+          p_device_id: state.deviceId
+        });
+        if (bindCheck.error || !bindCheck.data?.ok) {
+          throw new Error(bindCheck.data?.message || bindCheck.error?.message || 'Verifikasi perangkat gagal.');
+        }
+
+        const win = getCurrentWindowStatus(child);
+        if (!win.open || !win.type) {
+          throw new Error('Kamera terkunci di luar jam durasi Check-In / Check-Out.');
+        }
+
+        const geo = await validateSchoolGeofence(child);
+        const vid = document.getElementById('anak-video');
+
+        if (!window.__camStream) {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('Kamera depan tidak tersedia di perangkat ini.');
+          }
+          window.__camStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user' },
+            audio: false
+          });
+          vid.srcObject = window.__camStream;
+          vid.classList.remove('hidden');
+          document.getElementById('anak-capture-btn-text').textContent = 'Jepret foto sekarang';
+          return notify('Kamera aktif. Tunjukkan pose jari lalu tekan tombol biru lagi.', 'info');
+        }
+
+        const dataUrl = captureVideoFrameToDataUrl(vid);
+        stopCam();
+
+        const photo_path = `${child.loginId}/${todayStr()}_${win.type}_${Date.now()}.jpg`;
+        await uploadToPrivateBucket('selfies', photo_path, dataUrl);
+
+        await apiCall('record_attendance', {
+          child_id: child.loginId,
+          cycle_date: todayStr(),
+          type: win.type,
+          time_hm: nowHM(),
+          finger: state.fingerChallenge,
+          photo_path,
+          device_id: state.deviceId,
+          lat: geo.lat,
+          lng: geo.lng
+        });
+
+        state.fingerChallenge = Math.floor(Math.random() * 5) + 1;
+        notify(win.type === 'checkin' ? 'Absen masuk tercatat!' : 'Absen pulang tercatat!', 'success');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    async function submitStudentEkskul(e) {
+      e.preventDefault();
+      const child = getLoggedInChild();
+      if (!child) return;
+      try {
+        const title = document.getElementById('anak-eks-title').value.trim();
+        const endTime = document.getElementById('anak-eks-end').value;
+        if (!title || !endTime) return;
+
+        const geo = await validateSchoolGeofence(child);
+        const vid = document.getElementById('anak-video');
+        if (!window.__camStream && navigator.mediaDevices?.getUserMedia) {
+          window.__camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+          vid.srcObject = window.__camStream;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+
+        const photo_path = `${child.loginId}/${todayStr()}_ekskul_${Date.now()}.jpg`;
+        if (vid?.videoWidth) {
+          await uploadToPrivateBucket('selfies', photo_path, captureVideoFrameToDataUrl(vid));
+        }
+        stopCam();
+
+        await apiCall('submit_ekskul', {
+          child_id: child.loginId,
+          cycle_date: todayStr(),
+          item: {
+            title,
+            endTime,
+            time: nowHM(),
+            finger: state.ekskulFinger,
+            photoPath: photo_path,
+            lat: geo.lat,
+            lng: geo.lng
+          }
+        });
+
+        state.ekskulFinger = Math.floor(Math.random() * 5) + 1;
+        document.getElementById('anak-eks-title').value = '';
+        notify(`Kegiatan "${title}" tersimpan!`, 'success');
+        await syncDashboardFromServer();
+      } catch (err) {
+        stopCam();
+        notify(err.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // AKSI DEVELOPER
+    // =========================================================================
+    function switchDevTab(tab) {
+      state.devTab = tab;
+      renderDevScreen();
+    }
+
+    function selectDevAccount(parentId) {
+      state.devSelectedParentId = parentId;
+      renderDevScreen();
+    }
+
+    async function devApprovePaymentAndGenerate(reqId, parentId) {
+      try {
+        const res = await apiCall('dev_approve_payment', {
+          req_id: reqId,
+          parent_id: parentId,
+          days: 30
+        });
+        notify(`Kode aktivasi diterbitkan: ${res.code}`, 'success');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    async function devRejectPayment(reqId, parentId) {
+      try {
+        await apiCall('dev_reject_payment', { req_id: reqId, parent_id: parentId });
+        notify(`Bukti transfer ${reqId} ditolak.`, 'info');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    async function devManualGenerateForId(e, parentId) {
+      e.preventDefault();
+      try {
+        const days = Number(document.getElementById('dev-manual-days').value) || 30;
+        const res = await apiCall('dev_create_activation_code', {
+          target_parent_id: parentId,
+          days
+        });
+        notify(`Kode ${res.code} dibuat untuk ${parentId}!`, 'success');
+        await syncDashboardFromServer();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // REKAP, KALENDER, PERINGKAT & CSV
+    // =========================================================================
+    function statusOn(childId, isoDate) {
+      const h = (state.history[childId] || {})[isoDate];
+      if (!h) return '';
+      if (h.off) return 'Libur';
+      if (h.alpa) return 'Alpa';
+      if (h.abs) return h.abs === 'Diliburkan' ? 'Libur' : 'Izin';
+      return h.late ? 'Terlambat' : 'Hadir';
+    }
+
+    function renderMonthlyCalendar(child) {
+      const grid = document.getElementById('ortu-calendar-grid');
+      if (!grid || !child) return;
+      const cur = todayStr();
+      const [y, m, todayDay] = cur.split('-').map(Number);
+      const firstDate = new Date(y, m - 1, 1);
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const startOffset = (firstDate.getDay() + 6) % 7;
+
+      let cells = '';
+      for (let i = 0; i < startOffset; i++) cells += `<div></div>`;
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const iso = `${y}-${_p2(m)}-${_p2(day)}`;
+        const st = statusOn(child.loginId, iso);
+        let cls = 'text-slate-600';
+        if (st === 'Hadir' || st === 'Tepat waktu') cls = 'bg-[#D1F4E0] text-[#065F46]';
+        else if (st === 'Terlambat') cls = 'bg-[#FDE68A]/85 text-[#92400E]';
+        else if (st === 'Izin') cls = 'bg-[#DBEAFE] text-[#1E40AF]';
+        else if (st === 'Alpa') cls = 'bg-[#FEE2E2] text-[#991B1B]';
+
+        const ring = day === todayDay ? 'ring-2 ring-[#0F172A]' : '';
+        cells += `<div class="h-10 rounded-xl flex items-center justify-center ${cls} ${ring}">${day}</div>`;
+      }
+      grid.innerHTML = cells;
+    }
+
+    function renderRankingCards(containerId, compactFamilyStyle = false) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const sorted = [...(state.ranking || [])].sort(
+        (a, b) => (b.hadir || 0) - (a.hadir || 0) || (a.telat || 0) - (b.telat || 0)
+      );
+
+      if (!sorted.length) {
+        el.innerHTML = `<p class="text-xs text-slate-400">Belum ada data peringkat.</p>`;
+        return;
+      }
+
+      el.innerHTML = sorted.map((r, i) => {
+        const rankBg = i === 0 ? 'bg-[#F59E0B] text-white' : 'bg-[#E2E8F0] text-[#0F172A]';
+        if (compactFamilyStyle) {
+          return `
+            <div class="flex items-center justify-between gap-2 py-1.5">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-8 h-8 rounded-full ${rankBg} text-xs font-extrabold flex items-center justify-center shrink-0">${i + 1}</span>
+                <span class="text-sm font-extrabold text-[#0F172A] truncate">${esc(r.nama)}</span>
+              </div>
+              <span class="text-xs font-medium text-slate-500 shrink-0">
+                tepat waktu ${r.hadir || 0}, telat ${r.telat || 0} • izin ${r.izin || 0}, libur ${r.libur || 0}
+              </span>
+            </div>
+          `;
+        }
+        return `
+          <div class="rounded-2xl p-3.5 border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-8 h-8 rounded-full ${rankBg} text-xs font-extrabold flex items-center justify-center shrink-0">${i + 1}</span>
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold text-[#0F172A] truncate">${esc(r.nama)}</p>
+                <p class="text-[11px] text-slate-500">Kelas ${esc(r.kelas)}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 text-[10px] font-extrabold shrink-0">
+              <span class="px-2 py-1 rounded-lg bg-[#D1F4E0] text-[#065F46]">Hadir ${r.hadir || 0}</span>
+              <span class="px-2 py-1 rounded-lg bg-[#DBEAFE] text-[#1E40AF]">Izin ${r.izin || 0}</span>
+              <span class="px-2 py-1 rounded-lg bg-slate-200 text-slate-700">Libur ${r.libur || 0}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderHistory(cid, ids, withCsv) {
+      const el = document.getElementById(cid);
+      if (!el) return;
+      const col = {
+        'Hadir': 'bg-[#D1F4E0] text-[#065F46]',
+        'Tepat waktu': 'bg-[#D1F4E0] text-[#065F46]',
+        'Terlambat': 'bg-[#FDE68A]/80 text-[#92400E]',
+        'Izin': 'bg-[#DBEAFE] text-[#1E40AF]',
+        'Alpa': 'bg-[#FEE2E2] text-[#991B1B]',
+        'Libur': 'bg-slate-100 text-slate-600'
+      };
+      el.innerHTML = state.children.filter((c) => ids.includes(c.loginId)).map((c) => {
+        const rows = [];
+        for (let i = 0; i < 31; i++) {
+          const d = addDaysStr(todayStr(), -i);
+          const s2 = statusOn(c.loginId, d);
+          if (s2) rows.push([d, s2]);
+        }
+        return `
+          <div class="rounded-[24px] p-4 border border-slate-200 bg-white space-y-2.5 mt-3">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="text-xs font-extrabold text-[#0F172A]">Log 30 Hari: ${esc(c.nama)}</h4>
+              ${withCsv ? `<button type="button" onclick="exportHistoryCsv('${c.loginId}')" class="px-2.5 py-1 rounded-full border border-slate-200 text-[11px] font-bold cursor-pointer">CSV</button>` : ''}
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${rows.map((r) => `<span class="px-2 py-0.5 rounded-lg text-[10px] font-bold ${col[r[1]] || 'bg-slate-100 text-slate-700'}">${r[0].slice(5)} ${r[1]}</span>`).join('') || '<span class="text-[11px] text-slate-400">Belum ada riwayat.</span>'}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function exportHistoryCsv(id) {
+      const rows = ['Tanggal,Status'];
+      for (let i = 0; i < 31; i++) {
+        const d = addDaysStr(todayStr(), -i);
+        const s2 = statusOn(id, d);
+        if (s2) rows.push(`${d},${s2}`);
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }));
+      a.download = `rekap-${id}.csv`;
+      a.click();
+    }
+
+    function exportSelectedChildCsv() {
+      const child = getActiveChildForParent();
+      if (child) exportHistoryCsv(child.loginId);
+    }
+
+    // =========================================================================
+    // RENDER LAYAR
+    // =========================================================================
+    function renderOrtuScreen() {
+      const parent = state.parentData || { id: '-', isActive: false, daysLeft: 0 };
+      const activeChild = getActiveChildForParent();
+
+      document.getElementById('ortu-today-date-label').textContent = formatIndoDate(todayStr());
+      document.getElementById('ortu-act-id-pill').textContent = parent.id;
+      document.getElementById('ortu-sub-status-text').textContent =
+        `ID: ${parent.id} • ${parent.isActive ? `Aktif ${parent.daysLeft} hari` : 'Tidak aktif'}`;
+
+      const h2Banner = document.getElementById('ortu-h2-banner');
+      const expBanner = document.getElementById('ortu-expired-banner');
+      if (!parent.isActive) {
+        h2Banner.classList.add('hidden');
+        expBanner.classList.remove('hidden');
+      } else if (Number(parent.daysLeft) <= 2) {
+        expBanner.classList.add('hidden');
+        h2Banner.classList.remove('hidden');
+        document.getElementById('ortu-h2-days').textContent = String(parent.daysLeft);
+      } else {
+        h2Banner.classList.add('hidden');
+        expBanner.classList.add('hidden');
+      }
+
+      const unread = (state.notifications || []).filter((n) => !n.processed);
+      const pantauNotifs = unread.filter((n) => ['attendance', 'ekskul', 'alert', 'security', 'child_reg'].includes(n.category));
+      const aktivasiNotifs = unread.filter((n) => ['subscription', 'code', 'payment_rejected'].includes(n.category));
+
+      document.getElementById('badge-ortu-bell').textContent = String(unread.length);
+      document.getElementById('badge-ortu-bell').classList.toggle('hidden', unread.length === 0);
+      document.getElementById('badge-ortu-pantau').textContent = String(pantauNotifs.length);
+      document.getElementById('badge-ortu-pantau').classList.toggle('hidden', pantauNotifs.length === 0);
+      document.getElementById('badge-ortu-aktivasi').textContent = String(aktivasiNotifs.length);
+      document.getElementById('badge-ortu-aktivasi').classList.toggle('hidden', aktivasiNotifs.length === 0);
+
+      const inboxBox = document.getElementById('ortu-inbox-box');
+      if (state.ortuNotifOpen) {
+        inboxBox.classList.remove('hidden');
+        document.getElementById('ortu-inbox-count').textContent = String(unread.length);
+        document.getElementById('ortu-inbox-list').innerHTML = unread.length
+          ? unread.map((n) => `
+              <div class="rounded-2xl p-3 bg-white border border-slate-200 flex items-center justify-between gap-2.5 text-xs">
+                <div>
+                  <p class="font-extrabold text-[#0F172A]">${esc(n.title)}</p>
+                  <p class="text-[11px] text-slate-600">${esc(n.desc)}</p>
+                </div>
+                <button type="button" onclick="markNotificationProcessed('${n.id}')" class="px-3 py-1.5 rounded-xl bg-[#0F172A] text-white text-[11px] font-extrabold cursor-pointer shrink-0">
+                  Proses
+                </button>
+              </div>
+            `).join('')
+          : `<p class="text-xs text-slate-500 text-center py-2">Tidak ada pemberitahuan baru.</p>`;
+      } else {
+        inboxBox.classList.add('hidden');
+      }
+
+      ['pantau', 'data', 'ranking', 'aktivasi'].forEach((t) => {
+        const btn = document.getElementById(`ortu-tab-${t}`);
+        const panel = document.getElementById(`ortu-panel-${t}`);
+        const active = state.ortuTab === t;
+        btn.className = active
+          ? 'relative flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-extrabold text-[#1D4ED8] cursor-pointer'
+          : 'relative flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold text-slate-500 cursor-pointer';
+        panel.classList.toggle('hidden', !active);
+      });
+
+      const pillsHtml = state.children.map((ch) => {
+        const selected = !state.isAddingNewChild && activeChild && ch.loginId === activeChild.loginId;
+        return `
+          <button
+            type="button"
+            onclick="selectParentChild('${ch.loginId}')"
+            class="px-4 py-2 rounded-full text-xs font-extrabold transition cursor-pointer ${
+              selected
+                ? 'bg-[#1D4ED8] text-white shadow-xs'
+                : 'bg-white border border-slate-200 text-[#0F172A] hover:bg-slate-50'
+            }"
+          >
+            ${esc(ch.nama)}
+          </button>
+        `;
+      }).join('');
+      document.getElementById('ortu-child-pills').innerHTML = pillsHtml;
+      document.getElementById('ortu-child-pills-data').innerHTML = pillsHtml;
+
+      if (activeChild) {
+        const cyc = state.todayCycle || emptyCycle();
+        const bounds = getScheduleBounds(activeChild);
+        if (activeChild.photoUrl) document.getElementById('cycle-child-avatar').src = activeChild.photoUrl;
+        document.getElementById('cycle-child-name').textContent = activeChild.nama;
+        document.getElementById('cycle-child-meta').textContent = `${activeChild.kelas}, ${activeChild.sekolah}`;
+        document.getElementById('abs-target-child-label').textContent = activeChild.nama;
+
+        const overallBadge = document.getElementById('cycle-overall-badge');
+        const absCard = document.getElementById('cycle-absence-card');
+        if (cyc.absence) {
+          absCard.classList.remove('hidden');
+          document.getElementById('cycle-absence-title').textContent = `Status: ${cyc.absence.cat}`;
+          document.getElementById('cycle-absence-note').textContent = cyc.absence.note || '';
+          document.getElementById('cycle-absence-time').textContent = cyc.absence.time || '';
+          overallBadge.textContent = cyc.absence.cat;
+          overallBadge.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-[#DBEAFE] text-[#1E40AF] shrink-0';
+        } else {
+          absCard.classList.add('hidden');
+          if (cyc.checkIn) {
+            overallBadge.textContent = cyc.checkIn.statusText || 'Hadir';
+            overallBadge.className = cyc.checkIn.statusText === 'Terlambat'
+              ? 'px-3 py-1 rounded-full text-xs font-extrabold bg-[#FDE68A] text-[#92400E] shrink-0'
+              : 'px-3 py-1 rounded-full text-xs font-extrabold bg-[#DCFCE7] text-[#15803D] shrink-0';
+          } else {
+            overallBadge.textContent = 'Menunggu';
+            overallBadge.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-slate-100 text-slate-600 shrink-0';
+          }
+        }
+
+        const heroTime = document.getElementById('cycle-hero-time');
+        const heroSub = document.getElementById('cycle-hero-sub');
+        const heroPhotoBox = document.getElementById('cycle-hero-photo-box');
+
+        if (cyc.checkIn) {
+          heroTime.textContent = cyc.checkIn.time;
+          heroSub.textContent = `Selfie ${cyc.checkIn.finger} jari`;
+          heroPhotoBox.innerHTML = cyc.checkIn.photoUrl
+            ? `<img src="${cyc.checkIn.photoUrl}" alt="Selfie masuk" class="w-full h-full object-cover" />`
+            : `<span class="text-xs text-slate-500">Tanpa foto</span>`;
+        } else {
+          heroTime.textContent = '--:--';
+          heroSub.textContent = `Dibuka ${bounds.inStartStr}`;
+          heroPhotoBox.innerHTML = `<span class="text-xs font-semibold text-slate-500">Foto selfie</span>`;
+        }
+
+        const dotMasuk = document.getElementById('dot-masuk');
+        const lineMasukVal = document.getElementById('line-masuk-val');
+        if (cyc.checkIn) {
+          dotMasuk.className = 'w-3 h-3 rounded-full bg-[#15803D]';
+          lineMasukVal.textContent = cyc.checkIn.time;
+          lineMasukVal.className = 'font-bold text-[#0F172A]';
+        } else {
+          dotMasuk.className = 'w-3 h-3 rounded-full border-2 border-slate-300 bg-white';
+          lineMasukVal.textContent = `dibuka ${bounds.inStartStr}`;
+          lineMasukVal.className = 'font-semibold text-slate-500';
+        }
+
+        const rowEks = document.getElementById('row-ekskul-summary');
+        const eksArr = Array.isArray(cyc.ekskulList) ? cyc.ekskulList : [];
+        if (eksArr.length > 0) {
+          const lastEks = eksArr[eksArr.length - 1];
+          rowEks.classList.remove('hidden');
+          document.getElementById('line-ekskul-title').textContent = `Ekskul: ${lastEks.title}`;
+          document.getElementById('line-ekskul-val').textContent = `${lastEks.time} (${lastEks.finger} jari)`;
+        } else {
+          rowEks.classList.add('hidden');
+        }
+
+        const dotPulang = document.getElementById('dot-pulang');
+        const linePulangVal = document.getElementById('line-pulang-val');
+        if (cyc.checkOut) {
+          dotPulang.className = 'w-3 h-3 rounded-full bg-[#1D4ED8]';
+          linePulangVal.textContent = cyc.checkOut.time;
+          linePulangVal.className = 'font-bold text-[#0F172A]';
+        } else {
+          dotPulang.className = 'w-3 h-3 rounded-full border-2 border-slate-300 bg-white';
+          linePulangVal.textContent = `dibuka ${bounds.outStartStr}`;
+          linePulangVal.className = 'font-semibold text-slate-500';
+        }
+
+        const extraBox = document.getElementById('cycle-extra-photos');
+        const extraItems = [];
+        if (cyc.checkOut) {
+          extraItems.push({
+            label: `Check-out pulang • ${cyc.checkOut.time}`,
+            sub: `Selfie ${cyc.checkOut.finger} jari`,
+            photoUrl: cyc.checkOut.photoUrl
+          });
+        }
+        eksArr.forEach((ex) => {
+          extraItems.push({
+            label: `Ekskul/Les: ${ex.title} • ${ex.time}`,
+            sub: `Selfie ${ex.finger} jari • Selesai ${ex.endTime}`,
+            photoUrl: ex.photoUrl
+          });
+        });
+
+        if (extraItems.length > 0) {
+          extraBox.classList.remove('hidden');
+          extraBox.innerHTML = extraItems.map((it) => `
+            <div class="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl bg-slate-50 border border-slate-200">
+              <div>
+                <p class="text-xs font-extrabold text-[#0F172A]">${esc(it.label)}</p>
+                <p class="text-[11px] font-bold text-[#1D4ED8]">${esc(it.sub)}</p>
+              </div>
+              ${it.photoUrl ? `<img src="${it.photoUrl}" alt="Bukti selfie" class="w-14 h-12 rounded-xl object-cover border border-slate-300 shrink-0" />` : ''}
+            </div>
+          `).join('');
+        } else {
+          extraBox.classList.add('hidden');
+        }
+
+        const alerts = unread.filter((n) => n.category === 'alert' || n.category === 'security');
+        document.getElementById('ortu-late-warning-cards').innerHTML = alerts.map((al) => `
+          <div class="rounded-[24px] p-4 bg-[#FEF3C7] border border-amber-200 flex items-center justify-between gap-3">
+            <div class="text-xs">
+              <p class="font-extrabold text-[#78350F]">${esc(al.title)}</p>
+              <p class="text-[#92400E] mt-0.5 leading-relaxed">${esc(al.desc)}</p>
+            </div>
+            <button type="button" onclick="markNotificationProcessed('${al.id}')" class="px-2.5 py-1.5 rounded-xl bg-amber-900/10 hover:bg-amber-900/20 text-[10px] font-extrabold text-[#78350F] cursor-pointer shrink-0">
+              Tutup
+            </button>
+          </div>
+        `).join('');
+
+        renderOrtuAbsenceButtons();
+        document.getElementById('ortu-btn-cancel-abs').classList.toggle('hidden', !cyc.absence);
+
+        if (state.isAddingNewChild) {
+          document.getElementById('form-child-heading').textContent = 'Tambah Anak Baru';
+          document.getElementById('inp-child-nama').value = '';
+          document.getElementById('inp-child-kelas').value = '';
+          document.getElementById('inp-child-sekolah').value = activeChild.sekolah || '';
+          document.getElementById('inp-child-masuk').value = '07:15';
+          document.getElementById('inp-child-pulang').value = '14:00';
+          document.getElementById('inp-child-login-id').value = '';
+          document.getElementById('inp-child-login-pass').value = '';
+          document.getElementById('inp-school-loc').textContent = 'belum diatur';
+          document.getElementById('inp-school-rad').value = 100;
+          document.getElementById('bound-device-label').textContent = '-';
+          document.getElementById('btn-del-child').classList.add('hidden');
+          document.getElementById('consent-wrap').classList.remove('hidden');
+        } else {
+          document.getElementById('form-child-heading').textContent = `Edit Data Anak (${activeChild.loginId})`;
+          if (activeChild.photoUrl) document.getElementById('inp-child-photo-preview').src = activeChild.photoUrl;
+          document.getElementById('inp-child-nama').value = activeChild.nama || '';
+          document.getElementById('inp-child-kelas').value = activeChild.kelas || '';
+          document.getElementById('inp-child-sekolah').value = activeChild.sekolah || '';
+          document.getElementById('inp-child-masuk').value = activeChild.jamMasuk || '07:15';
+          document.getElementById('inp-child-pulang').value = activeChild.jamPulang || '14:00';
+          document.getElementById('inp-child-login-id').value = activeChild.loginId || '';
+          document.getElementById('inp-child-login-pass').value = '';
+          document.getElementById('inp-school-loc').textContent =
+            typeof activeChild.lat === 'number' && typeof activeChild.lng === 'number'
+              ? `${activeChild.lat.toFixed(6)}, ${activeChild.lng.toFixed(6)}`
+              : 'belum diatur';
+          document.getElementById('inp-school-rad').value = activeChild.rad || 100;
+          document.getElementById('bound-device-label').textContent = activeChild.boundDeviceId || 'Belum terikat';
+          document.getElementById('btn-del-child').classList.remove('hidden');
+          document.getElementById('consent-wrap').classList.add('hidden');
+        }
+
+        const rkSelected = state.ranking.find((r) => r.childId === activeChild.loginId) || { hadir: 0, telat: 0, izin: 0, alpa: 0 };
+        document.getElementById('rekap-child-subtitle').textContent = `${activeChild.nama}, ${activeChild.kelas}`;
+        document.getElementById('rekap-month-pill').textContent = formatIndoMonthYear(todayStr());
+        document.getElementById('stat-box-hadir').textContent = String(rkSelected.hadir || 0);
+        document.getElementById('stat-box-telat').textContent = String(rkSelected.telat || 0);
+        document.getElementById('stat-box-izin').textContent = String(rkSelected.izin || 0);
+        document.getElementById('stat-box-alpa').text
