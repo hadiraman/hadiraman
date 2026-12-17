@@ -889,7 +889,7 @@
 
   <script>
     const SUPABASE_URL = 'https://mjmtazgnkggmnkacpwqo.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1qbXRhemdua2dnbW5rYWNwd3FvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MDAwNDIsImV4cCI6MjExMjk3NjA0Mn0.Zu-TQFwd3y9wC0FpGfUCvXh5s0PPQeRYdq4uEgTmrtw';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1qbXRhemdua2dnbW5rYWNwd3FvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MDAwNDIsImV4cCI6MjExMjk3NjA0Mn0.Zu-TQFwd3y9wC0FpGfUCvXh5s0PPQeRYdq4uEgTmrtw';
     const SUPER_ACTION_URL = `${SUPABASE_URL}/functions/v1/super-action`;
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -901,6 +901,66 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
       const clean = (initials || 'HA').slice(0, 2).toUpperCase();
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect width="120" height="120" rx="60" fill="${bgHex}"/><text x="60" y="72" font-family="sans-serif" font-size="40" font-weight="800" fill="#ffffff" text-anchor="middle">${clean}</text></svg>`;
       return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    /**
+     * Kompres gambar otomatis (File atau dataURL) sebelum diunggah ke Supabase Storage.
+     */
+    async function compressImageBeforeUpload(input, { maxWidth = 600, quality = 0.6 } = {}) {
+      if (!input) return null;
+
+      let sourceUrl = null;
+      let originalName = 'foto.jpg';
+
+      if (typeof input === 'string') {
+        if (!input.startsWith('data:image/')) return input;
+        sourceUrl = input;
+      } else if (input instanceof Blob) {
+        if (input.type && !input.type.startsWith('image/')) return input;
+        if (input.name) originalName = input.name;
+        sourceUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(input);
+        });
+      } else {
+        return input;
+      }
+
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => resolve(image);
+          image.onerror = reject;
+          image.src = sourceUrl;
+        });
+
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const targetW = Math.max(1, Math.round(img.width * scale));
+        const targetH = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        const blob = await new Promise((resolve) => {
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', quality);
+        });
+
+        if (!blob) return input;
+
+        const baseName = originalName.replace(/\.[^/.]+$/, '');
+        return new File([blob], `${baseName}.jpg`, {
+          type: 'image/jpeg',
+          lastModified: Date.now(),
+        });
+      } catch {
+        return input;
+      }
     }
 
     let session = null;
@@ -989,11 +1049,15 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
       return data;
     }
 
-    async function uploadPrivateFile(bucket, path, fileOrDataUrl) {
+    async function uploadPrivateFile(bucket, path, fileOrDataUrl, compressOpts = null) {
       if (!fileOrDataUrl) return null;
+      const prepared = compressOpts
+        ? await compressImageBeforeUpload(fileOrDataUrl, compressOpts)
+        : fileOrDataUrl;
+
       let blob;
-      if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('data:')) {
-        const arr = fileOrDataUrl.split(',');
+      if (typeof prepared === 'string' && prepared.startsWith('data:')) {
+        const arr = prepared.split(',');
         const mime = arr[0].match(/:(.*?);/)[1];
         const bstr = atob(arr[1]);
         let n = bstr.length;
@@ -1001,11 +1065,16 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
         while (n--) u8arr[n] = bstr.charCodeAt(n);
         blob = new Blob([u8arr], { type: mime });
       } else {
-        blob = fileOrDataUrl;
+        blob = prepared;
       }
-      const { error } = await sb.storage.from(bucket).upload(path, blob, { upsert: true });
+
+      const finalPath = path.replace(/\.[^/.]+$/, '.jpg');
+      const { error } = await sb.storage.from(bucket).upload(finalPath, blob, {
+        upsert: true,
+        contentType: 'image/jpeg',
+      });
       if (error) throw new Error(error.message);
-      return path;
+      return finalPath;
     }
 
     function notify(msg, type = 'success') {
@@ -1081,7 +1150,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '11px Plus Jakarta Sans, sans-serif';
       ctx.fillText(`${child.nama} (${child.loginId}) • ${timeStr}`, 200, 206);
-      return c.toDataURL('image/jpeg', 0.82);
+      return c.toDataURL('image/jpeg', 0.65);
     }
 
     function snapFrame(v, child, label, f, timeStr) {
@@ -1097,7 +1166,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
       x.fillStyle = '#60A5FA';
       x.font = 'bold 12px sans-serif';
       x.fillText(`${label.toUpperCase()} • ${f} JARI • ${child.nama} (${child.loginId}) • ${todayStr()} ${timeStr}`, 8, H + 19);
-      return c.toDataURL('image/jpeg', 0.72);
+      return c.toDataURL('image/jpeg', 0.62);
     }
 
     // =========================================================================
@@ -1201,7 +1270,12 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 
           let photoPath = null;
           if (regChildPhotoFile) {
-            photoPath = await uploadPrivateFile('avatars', `${newId}/${Date.now()}-${regChildPhotoFile.name}`, regChildPhotoFile);
+            photoPath = await uploadPrivateFile(
+              'avatars',
+              `${newId}/${Date.now()}-${regChildPhotoFile.name}`,
+              regChildPhotoFile,
+              { maxWidth: 600, quality: 0.65 }
+            );
           }
 
           await callSuperAction('register_child_with_invite', {
@@ -1216,6 +1290,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
             device_id: getDeviceId(),
           });
 
+          regChildPhotoFile = null;
           session = { role: 'child', accountId: newId };
           localStorage.setItem(SESSION_KEY, JSON.stringify(session));
           notify(`Akun Anak ${newId} berhasil dibuat!`, 'success');
@@ -1488,7 +1563,12 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 
         let photoPath = currentEditing ? (currentEditing.photoPath || null) : null;
         if (parentEditChildPhotoFile) {
-          photoPath = await uploadPrivateFile('avatars', `${loginId}/${Date.now()}-${parentEditChildPhotoFile.name}`, parentEditChildPhotoFile);
+          photoPath = await uploadPrivateFile(
+            'avatars',
+            `${loginId}/${Date.now()}-${parentEditChildPhotoFile.name}`,
+            parentEditChildPhotoFile,
+            { maxWidth: 600, quality: 0.65 }
+          );
         }
 
         const lat = schoolLocDraft ? schoolLocDraft.lat : (currentEditing ? currentEditing.lat : null);
@@ -1612,9 +1692,10 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 
         const reqId = `TRF-${Math.floor(100 + Math.random() * 900)}-${Date.now().toString().slice(-4)}`;
         const receiptPath = await uploadPrivateFile(
-          'receipts',
+          'payment-proofs',
           `${session.accountId}/${reqId}-${draftReceiptFile ? draftReceiptFile.name : 'bukti.jpg'}`,
-          draftReceiptFile || draftReceiptUrl
+          draftReceiptFile || draftReceiptUrl,
+          { maxWidth: 800, quality: 0.7 }
         );
 
         await callSuperAction('submit_payment_request', {
@@ -1714,9 +1795,10 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
         stopCam();
 
         const photoPath = await uploadPrivateFile(
-          'selfies',
+          'checkins',
           `${child.loginId}/${todayStr()}-${win.type.toLowerCase()}-${Date.now()}.jpg`,
-          dataUrl
+          dataUrl,
+          { maxWidth: 560, quality: 0.58 }
         );
 
         await callSuperAction('record_attendance', {
@@ -1754,9 +1836,10 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
         const timeHm = nowTimeHm();
         const dataUrl = renderSelfieCanvas(child, 'Ekskul / Les', f, timeHm);
         const photoPath = await uploadPrivateFile(
-          'selfies',
+          'checkins',
           `${child.loginId}/${todayStr()}-ekskul-${Date.now()}.jpg`,
-          dataUrl
+          dataUrl,
+          { maxWidth: 560, quality: 0.58 }
         );
 
         await callSuperAction('submit_ekskul', {
