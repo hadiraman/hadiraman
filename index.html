@@ -60,8 +60,8 @@
           <input id="reg-id" type="text" placeholder="Contoh: ORTU-BUDI" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-sm font-semibold" />
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap</label>
-          <input id="reg-name" type="text" placeholder="Nama orang tua / wali" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-sm font-semibold" />
+          <label class="block text-xs font-bold text-slate-700 mb-1">PIN Pemulihan (6 digit)</label>
+          <input id="reg-pin" type="text" maxlength="6" placeholder="Contoh: 123456" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-sm font-semibold" />
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
@@ -82,11 +82,11 @@
     <p class="text-center text-[11px] text-slate-400 mt-6">Foto dan lokasi anak hanya dipakai untuk absensi.</p>
   </section>
 
-  <!-- SCREEN 2: ORANG TUA -->
+  <!-- SCREEN 2: ORANG TUA / DEVELOPER -->
   <section id="screen-ortu" class="hidden min-h-screen max-w-md mx-auto pb-24">
     <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-100 px-4 py-3 flex items-center justify-between">
       <div>
-        <p class="text-[11px] font-bold text-blue-600 uppercase tracking-wider">Akun Orang Tua</p>
+        <p id="ortu-role-label" class="text-[11px] font-bold text-blue-600 uppercase tracking-wider">Akun Orang Tua</p>
         <h2 id="ortu-header-title" class="text-base font-extrabold text-slate-900">HadirAman</h2>
       </div>
       <div class="flex items-center gap-2">
@@ -269,6 +269,24 @@
       document.getElementById('auth-forgot-box')?.classList.toggle('hidden', mode !== 'forgot');
     }
 
+    async function sha256Hex(plainText) {
+      const buf = new TextEncoder().encode(String(plainText));
+      const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(hashBuf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+
+    function getDeviceId() {
+      const key = 'hadiraman_device_id';
+      let devId = localStorage.getItem(key);
+      if (!devId) {
+        devId = 'DEV-' + Math.random().toString(36).slice(2, 10).toUpperCase();
+        localStorage.setItem(key, devId);
+      }
+      return devId;
+    }
+
     async function callSuperAction(payload) {
       const { data, error } = await sb.functions.invoke('super-action', { body: payload });
       if (error) {
@@ -296,16 +314,35 @@
           btn.textContent = 'Memeriksa...';
         }
 
-        const res = await callSuperAction({
-          action: 'login',
-          loginId: idInput,
-          password: passwordInput
-        });
+        const normalizedId = idInput.toUpperCase();
+        const passwordHash = await sha256Hex(passwordInput);
+
+        let res = null;
+        try {
+          res = await callSuperAction({
+            action: 'login_parent_or_dev',
+            id: normalizedId,
+            password_hash: passwordHash
+          });
+        } catch (_) {
+          res = await callSuperAction({
+            action: 'login_child',
+            login_id: normalizedId,
+            password_hash: passwordHash,
+            device_id: getDeviceId()
+          });
+        }
+
+        const role = res.role || 'parent';
+        const accountId =
+          res.account?.id ||
+          res.child?.login_id ||
+          normalizedId;
 
         session = {
-          role: res.role || 'parent',
-          accountId: res.accountId || res.id || idInput.toUpperCase(),
-          name: res.name || idInput.toUpperCase()
+          role,
+          accountId,
+          name: accountId
         };
         localStorage.setItem(SESSION_KEY, JSON.stringify(session));
 
@@ -322,26 +359,26 @@
     }
 
     async function handleRegisterParent() {
-      const accountId = document.getElementById('reg-id')?.value.trim() || '';
-      const name = document.getElementById('reg-name')?.value.trim() || '';
+      const accountId = document.getElementById('reg-id')?.value.trim().toUpperCase() || '';
+      const pin = document.getElementById('reg-pin')?.value.trim() || '123456';
       const password = document.getElementById('reg-password')?.value || '';
 
-      if (!accountId || !name || password.length < 6) {
-        showToast('Lengkapi ID, nama, dan password minimal 6 karakter.', true);
+      if (!accountId || password.length < 6) {
+        showToast('Lengkapi ID dan password minimal 6 karakter.', true);
         return;
       }
 
       try {
         await callSuperAction({
           action: 'register_parent',
-          accountId,
-          name,
-          password
+          id: accountId,
+          password_hash: await sha256Hex(password),
+          pin_hash: await sha256Hex(pin)
         });
         showToast('Akun orang tua berhasil dibuat. Silakan masuk.');
         openAuthMode('login');
         const loginIdEl = document.getElementById('login-id');
-        if (loginIdEl) loginIdEl.value = accountId.toUpperCase();
+        if (loginIdEl) loginIdEl.value = accountId;
       } catch (err) {
         showToast(err.message || 'Gagal mendaftar.', true);
       }
@@ -410,6 +447,11 @@
       const parent = dashState?.parent || {};
       const children = Array.isArray(dashState?.children) ? dashState.children : [];
 
+      const roleLabel = document.getElementById('ortu-role-label');
+      if (roleLabel) {
+        roleLabel.textContent = session.role === 'dev' ? 'Akun Developer' : 'Akun Orang Tua';
+      }
+
       const headerTitle = document.getElementById('ortu-header-title');
       if (headerTitle) {
         headerTitle.textContent = parent.name || parent.id || session.accountId || 'HadirAman';
@@ -427,8 +469,12 @@
 
       const subBadge = document.getElementById('ortu-sub-badge');
       if (subBadge) {
-        const daysLeft = parent.daysLeft ?? 0;
-        subBadge.textContent = parent.isActive === false ? 'Masa Aktif Habis' : `Aktif (${daysLeft} hari)`;
+        if (session.role === 'dev') {
+          subBadge.textContent = 'Developer';
+        } else {
+          const daysLeft = parent.daysLeft ?? 0;
+          subBadge.textContent = parent.isActive === false ? 'Masa Aktif Habis' : `Aktif (${daysLeft} hari)`;
+        }
       }
 
       if (!selectedChildId && children.length > 0) {
@@ -449,7 +495,9 @@
 
       if (children.length === 0) {
         switcher.innerHTML = '';
-        activeCard.innerHTML = `<p class="text-sm font-bold text-slate-700">Belum ada data anak.</p><p class="text-xs text-slate-500 mt-1">Buka tab <b>Anak</b> untuk menambahkan profil anak.</p>`;
+        activeCard.innerHTML = session.role === 'dev'
+          ? `<p class="text-sm font-bold text-slate-700">Panel Developer aktif (${session.accountId}).</p><p class="text-xs text-slate-500 mt-1">Buka tab <b>Langganan</b> untuk melihat status akun orang tua & pembayaran.</p>`
+          : `<p class="text-sm font-bold text-slate-700">Belum ada data anak.</p><p class="text-xs text-slate-500 mt-1">Buka tab <b>Anak</b> untuk menambahkan profil anak.</p>`;
         return;
       }
 
@@ -558,8 +606,8 @@
         document.getElementById('child-name-input').value = '';
         document.getElementById('child-class-input').value = '';
         document.getElementById('child-school-input').value = '';
-        document.getElementById('child-checkin-input').value = '07:00';
-        document.getElementById('child-checkout-input').value = '13:00';
+        document.getElementById('child-checkin-input').value = '07:15';
+        document.getElementById('child-checkout-input').value = '14:00';
         document.getElementById('child-login-id-input').value = '';
         document.getElementById('child-password-input').value = '';
         document.getElementById('child-lat-input').value = '';
@@ -573,8 +621,8 @@
       document.getElementById('child-name-input').value = child.nama || '';
       document.getElementById('child-class-input').value = child.kelas || '';
       document.getElementById('child-school-input').value = child.sekolah || '';
-      document.getElementById('child-checkin-input').value = (child.jamMasuk || '07:00').slice(0, 5);
-      document.getElementById('child-checkout-input').value = (child.jamPulang || '13:00').slice(0, 5);
+      document.getElementById('child-checkin-input').value = (child.jamMasuk || '07:15').slice(0, 5);
+      document.getElementById('child-checkout-input').value = (child.jamPulang || '14:00').slice(0, 5);
       document.getElementById('child-login-id-input').value = child.loginId || child.id || '';
       document.getElementById('child-password-input').value = '';
       document.getElementById('child-lat-input').value = child.lat ?? '';
@@ -617,8 +665,8 @@
       const nama = document.getElementById('child-name-input')?.value.trim() || '';
       const kelas = document.getElementById('child-class-input')?.value.trim() || '';
       const sekolah = document.getElementById('child-school-input')?.value.trim() || '';
-      const jamMasuk = document.getElementById('child-checkin-input')?.value || '07:00';
-      const jamPulang = document.getElementById('child-checkout-input')?.value || '13:00';
+      const jamMasuk = document.getElementById('child-checkin-input')?.value || '07:15';
+      const jamPulang = document.getElementById('child-checkout-input')?.value || '14:00';
       const loginId = document.getElementById('child-login-id-input')?.value.trim().toUpperCase() || '';
       const password = document.getElementById('child-password-input')?.value || '';
       const lat = document.getElementById('child-lat-input')?.value.trim() || '';
@@ -630,6 +678,16 @@
         return;
       }
 
+      const isNew = !editingChildId;
+      const existingChild = !isNew
+        ? (dashState?.children || []).find((c) => (c.loginId || c.id) === editingChildId)
+        : null;
+
+      if (isNew && !password) {
+        showToast('Password login anak wajib diisi untuk akun baru.', true);
+        return;
+      }
+
       try {
         if (btn) {
           btn.disabled = true;
@@ -637,22 +695,24 @@
         }
 
         const payload = {
-          action: 'save_child_profile',
+          action: 'upsert_child_profile',
+          is_new: isNew,
+          old_login_id: isNew ? null : editingChildId,
           parent_id: session.accountId,
-          child_id: editingChildId || loginId,
           login_id: loginId,
           nama,
           kelas,
           sekolah,
           jam_masuk: jamMasuk,
           jam_pulang: jamPulang,
-          lat: lat === '' ? null : Number(lat),
-          lng: lng === '' ? null : Number(lng),
-          rad
+          photo_path: existingChild?.photoPath || null,
+          school_lat: lat === '' ? null : Number(lat),
+          school_lng: lng === '' ? null : Number(lng),
+          school_radius_m: rad
         };
 
         if (password) {
-          payload.password = password;
+          payload.password_hash = await sha256Hex(password);
         }
         if (pendingChildPhotoDataUrl) {
           payload.photo_data_url = pendingChildPhotoDataUrl;
@@ -706,6 +766,19 @@
     function renderOrtuLangganan(parent) {
       const box = document.getElementById('ortu-sub-card');
       if (!box) return;
+      if (session?.role === 'dev') {
+        const parents = Array.isArray(dashState?.parents) ? dashState.parents : [];
+        box.innerHTML = `
+          <h3 class="text-sm font-extrabold text-slate-900">Daftar Akun Orang Tua (${parents.length})</h3>
+          ${parents.length === 0 ? `<p class="text-xs text-slate-500">Belum ada akun orang tua.</p>` : parents.map((p) => `
+            <div class="flex items-center justify-between py-2 border-b border-slate-100 last:border-b-0 text-xs">
+              <span class="font-bold text-slate-800">${p.id}</span>
+              <span class="text-slate-500">${p.isActive ? `Aktif (${p.daysLeft} hari)` : 'Tidak aktif'}</span>
+            </div>
+          `).join('')}
+        `;
+        return;
+      }
       box.innerHTML = `
         <h3 class="text-sm font-extrabold text-slate-900">Status Langganan</h3>
         <p class="text-xs text-slate-600">ID Akun: <b>${parent.id || session.accountId}</b></p>
@@ -730,8 +803,7 @@
     function renderAnakScreen() {
       const card = document.getElementById('anak-main-card');
       if (!card) return;
-      const children = Array.isArray(dashState?.children) ? dashState.children : [];
-      const me = children[0] || { nama: session?.accountId || 'Anak' };
+      const me = dashState?.child || { nama: session?.accountId || 'Anak' };
       card.innerHTML = `
         <h3 class="text-base font-extrabold text-slate-900">Halo, ${me.nama || session.accountId}</h3>
         <p class="text-xs text-slate-500">Sekolah: ${me.sekolah || '-'} • Kelas ${me.kelas || '-'}</p>
