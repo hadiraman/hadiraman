@@ -903,21 +903,15 @@
       return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
     }
 
-    /**
-     * Kompres gambar otomatis (File atau dataURL) sebelum diunggah ke Supabase Storage.
-     */
     async function compressImageBeforeUpload(input, { maxWidth = 600, quality = 0.6 } = {}) {
       if (!input) return null;
 
       let sourceUrl = null;
-      let originalName = 'foto.jpg';
-
       if (typeof input === 'string') {
         if (!input.startsWith('data:image/')) return input;
         sourceUrl = input;
       } else if (input instanceof Blob) {
         if (input.type && !input.type.startsWith('image/')) return input;
-        if (input.name) originalName = input.name;
         sourceUrl = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
@@ -947,19 +941,9 @@
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, targetW, targetH);
 
-        const blob = await new Promise((resolve) => {
-          canvas.toBlob((b) => resolve(b), 'image/jpeg', quality);
-        });
-
-        if (!blob) return input;
-
-        const baseName = originalName.replace(/\.[^/.]+$/, '');
-        return new File([blob], `${baseName}.jpg`, {
-          type: 'image/jpeg',
-          lastModified: Date.now(),
-        });
+        return canvas.toDataURL('image/jpeg', quality);
       } catch {
-        return input;
+        return sourceUrl;
       }
     }
 
@@ -1047,34 +1031,6 @@
         throw new Error(data.message || `Gagal menjalankan aksi: ${action}`);
       }
       return data;
-    }
-
-    async function uploadPrivateFile(bucket, path, fileOrDataUrl, compressOpts = null) {
-      if (!fileOrDataUrl) return null;
-      const prepared = compressOpts
-        ? await compressImageBeforeUpload(fileOrDataUrl, compressOpts)
-        : fileOrDataUrl;
-
-      let blob;
-      if (typeof prepared === 'string' && prepared.startsWith('data:')) {
-        const arr = prepared.split(',');
-        const mime = arr[0].match(/:(.*?);/)[1];
-        const bstr = atob(arr[1]);
-        let n = bstr.length;
-        const u8arr = new Uint8Array(n);
-        while (n--) u8arr[n] = bstr.charCodeAt(n);
-        blob = new Blob([u8arr], { type: mime });
-      } else {
-        blob = prepared;
-      }
-
-      const finalPath = path.replace(/\.[^/.]+$/, '.jpg');
-      const { error } = await sb.storage.from(bucket).upload(finalPath, blob, {
-        upsert: true,
-        contentType: 'image/jpeg',
-      });
-      if (error) throw new Error(error.message);
-      return finalPath;
     }
 
     function notify(msg, type = 'success') {
@@ -1268,15 +1224,9 @@
           const childKelas = document.getElementById('reg-child-kelas').value.trim() || '-';
           const childSekolah = document.getElementById('reg-child-sekolah').value.trim() || '-';
 
-          let photoPath = null;
-          if (regChildPhotoFile) {
-            photoPath = await uploadPrivateFile(
-              'avatars',
-              `${newId}/${Date.now()}-${regChildPhotoFile.name}`,
-              regChildPhotoFile,
-              { maxWidth: 600, quality: 0.65 }
-            );
-          }
+          const photoDataUrl = regChildPhotoFile
+            ? await compressImageBeforeUpload(regChildPhotoFile, { maxWidth: 600, quality: 0.65 })
+            : null;
 
           await callSuperAction('register_child_with_invite', {
             parent_id: parentRefId,
@@ -1286,7 +1236,7 @@
             nama: childNama,
             kelas: childKelas,
             sekolah: childSekolah,
-            photo_path: photoPath,
+            photo_data_url: photoDataUrl,
             device_id: getDeviceId(),
           });
 
@@ -1561,15 +1511,9 @@
           return;
         }
 
-        let photoPath = currentEditing ? (currentEditing.photoPath || null) : null;
-        if (parentEditChildPhotoFile) {
-          photoPath = await uploadPrivateFile(
-            'avatars',
-            `${loginId}/${Date.now()}-${parentEditChildPhotoFile.name}`,
-            parentEditChildPhotoFile,
-            { maxWidth: 600, quality: 0.65 }
-          );
-        }
+        const photoDataUrl = parentEditChildPhotoFile
+          ? await compressImageBeforeUpload(parentEditChildPhotoFile, { maxWidth: 600, quality: 0.65 })
+          : null;
 
         const lat = schoolLocDraft ? schoolLocDraft.lat : (currentEditing ? currentEditing.lat : null);
         const lng = schoolLocDraft ? schoolLocDraft.lng : (currentEditing ? currentEditing.lng : null);
@@ -1585,7 +1529,8 @@
           sekolah,
           jam_masuk: jamMasuk,
           jam_pulang: jamPulang,
-          photo_path: photoPath,
+          photo_path: currentEditing ? (currentEditing.photoPath || null) : null,
+          photo_data_url: photoDataUrl,
           school_lat: lat,
           school_lng: lng,
           school_radius_m: rad,
@@ -1691,9 +1636,7 @@
         }
 
         const reqId = `TRF-${Math.floor(100 + Math.random() * 900)}-${Date.now().toString().slice(-4)}`;
-        const receiptPath = await uploadPrivateFile(
-          'payment-proofs',
-          `${session.accountId}/${reqId}-${draftReceiptFile ? draftReceiptFile.name : 'bukti.jpg'}`,
+        const receiptDataUrl = await compressImageBeforeUpload(
           draftReceiptFile || draftReceiptUrl,
           { maxWidth: 800, quality: 0.7 }
         );
@@ -1704,7 +1647,7 @@
           sender_name: sender,
           method,
           amount: 25000,
-          receipt_path: receiptPath,
+          receipt_data_url: receiptDataUrl,
         });
 
         draftReceiptUrl = '';
@@ -1791,15 +1734,13 @@
         const timeHm = nowTimeHm();
         const isMasuk = win.type === 'MASUK';
         const label = isMasuk ? 'Check-in masuk' : 'Check-out pulang';
-        const dataUrl = snapFrame(vid, child, label, f, timeHm);
+        const rawDataUrl = snapFrame(vid, child, label, f, timeHm);
         stopCam();
 
-        const photoPath = await uploadPrivateFile(
-          'checkins',
-          `${child.loginId}/${todayStr()}-${win.type.toLowerCase()}-${Date.now()}.jpg`,
-          dataUrl,
-          { maxWidth: 560, quality: 0.58 }
-        );
+        const photoDataUrl = await compressImageBeforeUpload(rawDataUrl, {
+          maxWidth: 560,
+          quality: 0.58,
+        });
 
         await callSuperAction('record_attendance', {
           child_id: child.loginId,
@@ -1807,7 +1748,7 @@
           type: isMasuk ? 'checkin' : 'checkout',
           time_hm: timeHm,
           finger: f,
-          photo_path: photoPath,
+          photo_data_url: photoDataUrl,
         });
 
         fingerChallenge = (f % 5) + 1;
@@ -1834,13 +1775,11 @@
 
         const f = ekskulFinger;
         const timeHm = nowTimeHm();
-        const dataUrl = renderSelfieCanvas(child, 'Ekskul / Les', f, timeHm);
-        const photoPath = await uploadPrivateFile(
-          'checkins',
-          `${child.loginId}/${todayStr()}-ekskul-${Date.now()}.jpg`,
-          dataUrl,
-          { maxWidth: 560, quality: 0.58 }
-        );
+        const rawDataUrl = renderSelfieCanvas(child, 'Ekskul / Les', f, timeHm);
+        const photoDataUrl = await compressImageBeforeUpload(rawDataUrl, {
+          maxWidth: 560,
+          quality: 0.58,
+        });
 
         await callSuperAction('submit_ekskul', {
           child_id: child.loginId,
@@ -1850,7 +1789,7 @@
             endTime,
             time: timeHm,
             finger: f,
-            photoPath,
+            photoDataUrl,
           },
         });
 
