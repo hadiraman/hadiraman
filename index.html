@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HadirAman — Aplikasi Kehadiran &amp; Pantauan Sekolah</title>
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://mjmtazgnkggmnkacpwqo.supabase.co" crossorigin />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -29,9 +32,19 @@
     .animate-scan {
       animation: scanLine 2.4s ease-in-out infinite;
     }
+    /* Tanda saat tombol/menu ditekan */
+    button, [onclick], a { -webkit-tap-highlight-color: transparent; transition: transform .08s ease, opacity .08s ease, filter .08s ease; }
+    button:active, [onclick]:active { transform: scale(.95); opacity: .75; filter: brightness(.92); }
+    /* Bar loading di atas layar */
+    #top-loader { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 9999; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity .15s; }
+    #top-loader.on { opacity: 1; }
+    #top-loader::before { content: ''; position: absolute; inset: 0; width: 40%; background: #1D4ED8; border-radius: 3px; animation: loaderSlide 1s ease-in-out infinite; }
+    @keyframes loaderSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
   </style>
 </head>
 <body class="bg-[#F8FAFC] text-[#0F172A] antialiased min-h-screen flex flex-col">
+
+  <div id="top-loader"></div>
 
   <!-- Toast Notifikasi -->
   <div id="global-toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 hidden max-w-sm w-[92%] rounded-2xl px-4 py-3 shadow-xl border text-xs font-bold text-center transition"></div>
@@ -148,8 +161,9 @@
           </div>
 
           <button
+            id="login-submit-btn"
             type="submit"
-            class="w-full py-3.5 rounded-2xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-extrabold transition cursor-pointer"
+            class="w-full py-3.5 rounded-2xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-extrabold transition cursor-pointer disabled:opacity-70 disabled:cursor-wait"
           >
             Masuk
           </button>
@@ -938,23 +952,56 @@
       }
     } catch {}
 
+    const PUBLIC_ACTIONS = ['login_parent_or_dev', 'login_child', 'register_parent', 'register_child_with_invite', 'reset_password_with_pin'];
+
+    function sessionExpired() {
+      if (typeof db === 'undefined' || !db.loggedInUser) return;
+      try { stopCam(); } catch {}
+      db.loggedInUser = null;
+      db.ortuNotifOpen = false;
+      saveDb();
+      renderApp();
+      notify('Sesi berakhir. Silakan masuk kembali.', 'info');
+    }
+
     async function callSuperAction(action, extra = {}) {
       if (!sbClient) throw new Error('Koneksi Supabase belum aktif.');
-      const { data, error } = await sbClient.functions.invoke('super-action', {
-        body: { action, ...extra }
+      const token = (typeof db !== 'undefined' && db.loggedInUser && db.loggedInUser.token) || undefined;
+      const body = PUBLIC_ACTIONS.includes(action) ? { action, ...extra } : { action, ...extra, token };
+      let timer;
+      const timeout = new Promise((_, rej) => {
+        timer = setTimeout(() => rej(new Error('Server tidak merespons. Periksa internet Anda lalu coba lagi.')), 20000);
       });
+      let result;
+      try {
+        result = await Promise.race([
+          sbClient.functions.invoke('super-action', { body }),
+          timeout
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+      const { data, error } = result;
       if (error) {
         let detail = error.message || 'Gagal menghubungi server.';
+        let code = null;
         try {
           if (error.context && typeof error.context.json === 'function') {
             const j = await error.context.json();
             if (j && j.message) detail = j.message;
+            if (j && j.code) code = j.code;
           }
         } catch {}
-        throw new Error(detail);
+        if (code === 'AUTH_REQUIRED') sessionExpired();
+        const err = new Error(detail);
+        err.code = code;
+        throw err;
       }
       if (!data || data.ok === false) {
-        throw new Error((data && data.message) || 'Permintaan gagal diproses.');
+        if (data && data.code === 'AUTH_REQUIRED') sessionExpired();
+        const err = new Error((data && data.message) || 'Permintaan gagal diproses.');
+        err.code = data && data.code;
+        throw err;
       }
       return data;
     }
@@ -1045,6 +1092,9 @@
     }
 
     async function sha256Hex(plainText) {
+      if (!window.crypto || !window.crypto.subtle) {
+        throw new Error('Halaman harus dibuka lewat HTTPS atau localhost agar login bisa berjalan.');
+      }
       const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(plainText)));
       return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
     }
@@ -1058,9 +1108,22 @@
       }
     }
 
-    function saveDb() {
+    let __saveTimer = null;
+    function saveDbNow() {
+      __saveTimer = null;
       try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch {}
     }
+    function saveDb() {
+      if (__saveTimer) clearTimeout(__saveTimer);
+      __saveTimer = setTimeout(saveDbNow, 250);
+    }
+    window.addEventListener('pagehide', () => { if (__saveTimer) saveDbNow(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && __saveTimer) saveDbNow(); });
+
+    // Bar loading: hitung permintaan yang sedang berjalan
+    let __loadCount = 0;
+    function loaderOn() { __loadCount++; const el = document.getElementById('top-loader'); if (el) el.classList.add('on'); }
+    function loaderOff() { __loadCount = Math.max(0, __loadCount - 1); if (__loadCount === 0) { const el = document.getElementById('top-loader'); if (el) el.classList.remove('on'); } }
 
     function resetDemoStorage() {
       localStorage.removeItem(DB_KEY);
@@ -1087,6 +1150,7 @@
     // =========================================================================
     async function syncFromServer() {
       if (!db.loggedInUser || !sbClient) return;
+      loaderOn();
       try {
         const state = await callSuperAction('get_dashboard_state', {
           role: db.loggedInUser.role,
@@ -1186,6 +1250,8 @@
         saveDb();
       } catch (err) {
         console.warn('Sync warning:', err);
+      } finally {
+        loaderOff();
       }
     }
 
@@ -1300,28 +1366,34 @@
     }
 
     async function attemptLogin(id, pass) {
-      if (!id || !pass) return;
+      if (!id || !pass) {
+        notify('Isi ID dan Password terlebih dahulu.', 'error');
+        return;
+      }
+      const btn = document.getElementById('login-submit-btn');
+      if (btn && btn.disabled) return;
+      if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
+      loaderOn();
       try {
-        const hash = await sha256Hex(pass);
         let res = null;
         try {
-          res = await callSuperAction('login_parent_or_dev', { id, password_hash: hash, password: pass });
+          res = await callSuperAction('login_parent_or_dev', { id, password: pass });
         } catch (errParent) {
           if (String(errParent.message || '').includes('tidak cocok')) {
-            res = await callSuperAction('login_child', { login_id: id, password_hash: hash, password: pass });
+            res = await callSuperAction('login_child', { login_id: id, password: pass });
           } else {
             throw errParent;
           }
         }
 
         if (res.role === 'dev') {
-          db.loggedInUser = { role: 'dev', id: String(res.account?.id || id).toUpperCase() };
+          db.loggedInUser = { role: 'dev', id: String(res.account?.id || id).toUpperCase(), token: res.token };
         } else if (res.role === 'parent') {
-          db.loggedInUser = { role: 'parent', id: String(res.account?.id || id).toUpperCase() };
+          db.loggedInUser = { role: 'parent', id: String(res.account?.id || id).toUpperCase(), token: res.token };
           db.ortuTab = 'pantau';
           db.ortuNotifOpen = false;
         } else if (res.role === 'child') {
-          db.loggedInUser = { role: 'child', id: String(res.child?.login_id || id).toUpperCase() };
+          db.loggedInUser = { role: 'child', id: String(res.child?.login_id || id).toUpperCase(), token: res.token };
           db.anakTab = 'absen';
         }
 
@@ -1331,6 +1403,9 @@
         notify(`Berhasil masuk sebagai ${db.loggedInUser.id}.`, 'success');
       } catch (err) {
         notify(err.message || 'ID atau Password tidak cocok.', 'error');
+      } finally {
+        loaderOff();
+        if (btn) { btn.disabled = false; btn.textContent = 'Masuk'; }
       }
     }
 
@@ -1341,24 +1416,23 @@
       if (!newId || !newPass) return;
 
       try {
-        const passHash = await sha256Hex(newPass);
         if (db.registerRole === 'child') {
           const parentRefId = document.getElementById('reg-parent-ref').value.trim().toUpperCase();
           const inviteCode = document.getElementById('reg-invite').value.trim().toUpperCase();
           const childNama = document.getElementById('reg-child-nama').value.trim() || 'Siswa Baru';
           const childKelas = document.getElementById('reg-child-kelas').value.trim() || 'VII A';
 
-          await callSuperAction('register_child_with_invite', {
+          const regRes = await callSuperAction('register_child_with_invite', {
             parent_id: parentRefId,
             code: inviteCode,
             login_id: newId,
-            password_hash: passHash,
+            password: newPass,
             nama: childNama,
             kelas: childKelas,
             photo_data_url: regChildPhotoUrl
           });
 
-          db.loggedInUser = { role: 'child', id: newId };
+          db.loggedInUser = { role: 'child', id: newId, token: regRes.token };
           saveDb();
           await syncFromServer();
           renderApp();
@@ -1376,13 +1450,13 @@
           return;
         }
 
-        await callSuperAction('register_parent', {
+        const regParent = await callSuperAction('register_parent', {
           id: newId,
-          password_hash: passHash,
-          pin_hash: await sha256Hex(pin)
+          password: newPass,
+          pin
         });
 
-        db.loggedInUser = { role: 'parent', id: newId };
+        db.loggedInUser = { role: 'parent', id: newId, token: regParent.token };
         db.ortuTab = 'data';
         db.isAddingNewChild = true;
         saveDb();
@@ -1415,8 +1489,7 @@
         await callSuperAction('reset_password_with_pin', {
           id,
           pin,
-          pin_hash: await sha256Hex(pin),
-          new_password_hash: await sha256Hex(newPass)
+          new_password: newPass
         });
         closeForgotPasswordModal();
         notify(`Password ${id} berhasil diperbarui.`, 'success');
@@ -1501,7 +1574,7 @@
         navigator.geolocation.getCurrentPosition((p) => {
           const d = _hv(ch.lat, ch.lng, p.coords.latitude, p.coords.longitude);
           if (p.coords.accuracy > 150) res({ ok: false, msg: `Akurasi GPS rendah (${Math.round(p.coords.accuracy)} m).` });
-          else if (d <= (ch.rad || 100)) res({ ok: true, dist: Math.round(d) });
+          else if (d <= (ch.rad || 100)) res({ ok: true, dist: Math.round(d), lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy });
           else res({ ok: false, msg: `Di luar radius sekolah (${Math.round(d)} m).` });
         }, () => res({ ok: false, msg: 'Izinkan akses lokasi di browser.' }), { enableHighAccuracy: true, timeout: 10000 });
       });
@@ -1576,6 +1649,7 @@
         parentEditChildPhotoUrl = child ? child.photoUrl : makeAvatarSvg('AN', '#1D4ED8');
       }
       saveDb();
+      renderOrtuScreen();
       syncFromServer().then(renderOrtuScreen);
     }
 
@@ -1659,7 +1733,7 @@
           old_login_id: cur ? cur.loginId : null,
           parent_id: parent.id,
           login_id: loginId,
-          password_hash: pw ? await sha256Hex(pw) : undefined,
+          password: pw || undefined,
           nama,
           kelas,
           sekolah,
@@ -1872,6 +1946,7 @@
     }
 
     async function captureStudentAttendance() {
+      refreshRealClock();
       const gps = await checkGps();
       if (!gps.ok) { notify(gps.msg, 'error'); return; }
       const child = getLoggedInChild();
@@ -1906,7 +1981,8 @@
           type: isMasuk ? 'checkin' : 'checkout',
           time_hm: db.simTime,
           finger: f,
-          photo_data_url: photo
+          photo_data_url: photo,
+          ...(gps.lat != null ? { lat: gps.lat, lng: gps.lng, accuracy: gps.accuracy } : {})
         });
 
         db.fingerChallenge = (f % 5) + 1;
@@ -1920,6 +1996,7 @@
 
     async function submitStudentEkskul(e) {
       e.preventDefault();
+      refreshRealClock();
       const gps = await checkGps();
       if (!gps.ok) { notify(gps.msg, 'error'); return; }
       const child = getLoggedInChild();
@@ -1934,7 +2011,9 @@
         await callSuperAction('submit_ekskul', {
           child_id: child.loginId,
           cycle_date: todayStr(),
-          item: { title, endTime, time: db.simTime, finger: f, photoDataUrl: photo }
+          time_hm: db.simTime,
+          item: { title, endTime, time: db.simTime, finger: f, photoDataUrl: photo },
+          ...(gps.lat != null ? { lat: gps.lat, lng: gps.lng, accuracy: gps.accuracy } : {})
         });
 
         db.ekskulFinger = (f % 5) + 1;
@@ -2700,7 +2779,22 @@
       }
     }
 
+    // Di luar localhost, jam aplikasi mengikuti jam perangkat (bukan nilai lama yang tersimpan).
+    function refreshRealClock() {
+      if (IS_LOCALHOST) return;
+      const n = new Date();
+      db.simTime = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !IS_LOCALHOST && db.loggedInUser && !window.__camStream) {
+        refreshRealClock();
+        renderApp();
+      }
+    });
+
     function renderApp() {
+      refreshRealClock();
       renderSimulatorBar();
 
       const sAuth = document.getElementById('screen-auth');
