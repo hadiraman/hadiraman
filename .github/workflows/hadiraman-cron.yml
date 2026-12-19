@@ -1,0 +1,17 @@
+name: HadirAman Notification Cron
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  run-alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Supabase Scheduled Function
+        run: |
+          curl -fsSL -X POST "${{ secrets.SUPABASE_URL }}/functions/v1/notification-cron" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -H "Content-Type: application/json" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"
